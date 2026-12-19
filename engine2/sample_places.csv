@@ -1,0 +1,6 @@
+place_id,place_name,city,state,categories,description,rating,popularity,entry_fee,status
+1,Virupaksha Temple and Hampi Ruins,Hampi,Karnataka,Historical|Temple,"Historic temple complex and archaeological site",4.9,98,50,ACTIVE
+2,Vijaya Vittala Temple and Stone Chariot,Hampi,Karnataka,Historical|Temple,"Historic monument and stone chariot",4.9,99,50,ACTIVE
+3,Jog Falls Viewpoint,Shivamogga,Karnataka,Nature,"Waterfall viewpoint in Karnataka",4.7,93,50,ACTIVE
+4,Mysore Palace,Mysuru,Karnataka,Historical,"Royal palace and museum",4.9,98,100,ACTIVE
+5,Retired Example Place,Hubballi,Karnataka,Nature,"Inactive record must not appear",4.8,95,0,INACTIVE

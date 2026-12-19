@@ -1,0 +1,43 @@
+[2026-11-27T16:44:06.675Z] === STARTING FULL QA VERIFICATION SUITE ===
+[2026-11-27T16:44:06.793Z] SYNTAX PASS: D:/TouristPlaceRanking/engine2/server.js
+[2026-11-27T16:44:06.903Z] SYNTAX PASS: D:/TouristPlaceRanking/engine2/engine2_core.js
+[2026-11-27T16:44:07.000Z] SYNTAX PASS: D:/TouristPlaceRanking/engine3/app.js
+[2026-11-27T16:44:07.996Z] --- BEGIN npm test output ---
+[2026-11-27T16:44:07.997Z]   > tourist-place-search-and-ranking-engine2@1.0.0 test
+[2026-11-27T16:44:07.997Z]   > node test_engine2.js
+[2026-11-27T16:44:07.997Z]   
+[2026-11-27T16:44:07.997Z]   Engine 2 unit and API tests
+[2026-11-27T16:44:07.997Z]   PASS heap build, extraction, and empty behavior
+[2026-11-27T16:44:07.997Z]   PASS weight invariants and malformed-weight rejection
+[2026-11-27T16:44:07.997Z]   PASS score normalization, preferred category, and no-preference behavior
+[2026-11-27T16:44:07.997Z]   PASS cost-factor scoring with and without a budget limit
+[2026-11-27T16:44:07.997Z]   PASS filters, ranking order, result bounds, and request validation
+[2026-11-27T16:44:07.997Z]   PASS HTTP health, categories, autocomplete, ranking, validation, and disabled write routes
+[2026-11-27T16:44:07.997Z]   All Engine 2 tests passed.
+[2026-11-27T16:44:07.997Z] --- END npm test output ---
+[2026-11-27T16:44:07.997Z] ASSERT BE-POS-03: PASS -> top2=[B,C], next=A, empty=null
+[2026-11-27T16:44:07.998Z] ASSERT BE-NEG-01: PASS -> negativeRejected=true, nonFiniteRejected=true
+[2026-11-27T16:44:07.998Z] ASSERT BE-NEG-02: PASS -> RULE VIOLATION (B2): Ranking weights must sum to 1.000 (current sum = 2.000).
+[2026-11-27T16:44:07.998Z] ASSERT BE-EDG-01: PASS -> free=1, paid=0
+[2026-11-27T16:44:07.998Z] ASSERT BE-EDG-02: PASS -> norm_rating=1, norm_pop=1, norm_prox=0, score=0.700
+[2026-11-27T16:44:08.008Z] ASSERT BE-EDG-03: PASS -> higherRatingWins=true, alphaBeforeBeta=true
+[2026-11-27T16:44:08.008Z] ASSERT BE-EDG-04: PASS -> 1.004_accepted=true, 1.006_rejected=true
+[2026-11-27T16:44:08.071Z] ASSERT BE-POS-01: PASS -> status=200, algo=CustomMaxHeap (hand-built binary max-heap), count=4
+[2026-11-27T16:44:08.077Z] ASSERT BE-POS-02: PASS -> status=200, algo=Deterministic sort by fee, count=3
+[2026-11-27T16:44:08.081Z] ASSERT BE-POS-04: PASS -> status=200, suggestions=4
+[2026-11-27T16:44:08.120Z] ASSERT BE-POS-05: PASS -> reg=201, me=200, noPasswordHash=true
+[2026-11-27T16:44:08.125Z] ASSERT BE-POS-06: PASS -> toggle1=true, toggle2=false
+[2026-11-27T16:44:08.127Z] ASSERT BE-NEG-05: PASS -> shortPass=400, dupEmail=409
+[2026-11-27T16:44:08.167Z] ASSERT BE-NEG-06: PASS -> wrongPassStatus=401
+[2026-11-27T16:44:08.177Z] ASSERT BE-POS-07: PASS -> login=200, add=201, listed=true
+[2026-11-27T16:44:08.187Z] ASSERT BE-POS-08: PASS -> patchFee=35, deleteStatus=200
+[2026-11-27T16:44:08.197Z] ASSERT BE-NEG-03: PASS -> sort=400, topK=400, dist=400
+[2026-11-27T16:44:08.202Z] ASSERT BE-NEG-04: PASS -> arrayBody=400, badJson=400
+[2026-11-27T16:44:08.205Z] ASSERT BE-NEG-07: PASS -> statuses=[401,401,401,401]
+[2026-11-27T16:44:08.206Z] ASSERT BE-NEG-08: PASS -> nOverflow=400, kGtN=400
+[2026-11-27T16:44:08.212Z] ASSERT BE-EDG-05: PASS -> validBoundary=200, minRating5.01=400
+[2026-11-27T16:44:08.216Z] ASSERT BE-EDG-06: PASS -> Connection rejected/destroyed on >64KB payload (fetch failed)
+[2026-11-27T16:44:08.218Z] ASSERT BE-EDG-07: PASS -> status=200, suggestions=0
+[2026-11-27T16:44:08.221Z] FRONTEND SMOKE: status=200, hasVideo=true, hasMap=true, hasUserDialog=true, hasAdminLogin=true
+[2026-11-27T16:44:08.224Z] CLEANUP: Removed temporary QA test user and QA Temp Falls from disk stores.
+[2026-11-27T16:44:08.224Z] === QA VERIFICATION SUITE COMPLETE ===

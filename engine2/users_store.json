@@ -1,0 +1,63 @@
+{
+  "users": [
+    {
+      "user_id": "usr_1795701897938_755ac5",
+      "name": "Test User A",
+      "email": "usera_test@example.com",
+      "city": "Dharwad",
+      "phone": "9999999999",
+      "password_hash": "c37dbe101cd90faaf0a88f0879e31ca3:67bb13f43c6a66f3dd0da1593183cbf23b25d648c2192ec9f42086bddea398b1538c7d1a2d0c6a193d5d81103f8dea315dd6c3d556c5b8e3d84d76dd53c86bd3",
+      "created_at": "2026-11-26T14:04:57.973Z",
+      "favorites": [
+        "1"
+      ]
+    },
+    {
+      "user_id": "usr_1795701897981_655728",
+      "name": "Test User B",
+      "email": "userb_test@example.com",
+      "city": "",
+      "phone": "",
+      "password_hash": "35d0eb5892943ba13b75016c0441b576:5dddee65c8c600fece6db2d66f4681a26a6ad6d94fde96d473dfcbb2fea70504213e75109c9a808f401623887ec79f52bfb90cfa27ad1177e43e36a4f59057d4",
+      "created_at": "2026-11-26T14:04:58.017Z",
+      "favorites": []
+    },
+    {
+      "user_id": "usr_1795701960620_86809a",
+      "name": "Vivek Bennur",
+      "email": "vivekbennur0808@gmail.com",
+      "city": "GANGAWATI",
+      "phone": "+9223023",
+      "password_hash": "bfe49228a3d5e039a0e382acd744c2d5:a66cfe4b883e5bfd159e340123f9a4a7e9fcd2e5ff3205abaf926d3a02294dd25fdfdaae43f7366110232f7590239a3c9d9901727cb131bb981ccd90d8dd3eac",
+      "created_at": "2026-11-26T14:06:00.668Z",
+      "favorites": [
+        "17",
+        "16",
+        "19",
+        "7"
+      ]
+    },
+    {
+      "user_id": "usr_1797667874869_40a52d",
+      "name": "Vivek Bennur",
+      "email": "vivekbennur0908@gmail.com",
+      "city": "GANGAWATI",
+      "phone": "+918660960471",
+      "status": "ACTIVE",
+      "password_hash": "7c287d54356276240d34c2f1977f9ef5:a587398fa72ee161ea6bdb6afbba52d6927ba1e6ade66355310f66b4adb5ab3bc771b2b043e272955d7a89745099ff62f5f48697b1e7e4d02126d71c719b55a6",
+      "created_at": "2026-12-19T08:11:14.919Z",
+      "last_login_at": "2026-12-19T08:11:14.919Z",
+      "favorites": [
+        "25",
+        "16"
+      ],
+      "preferences": {
+        "category_id": 0,
+        "max_budget": -1,
+        "min_rating": 0,
+        "max_distance": -1
+      },
+      "recent_searches": []
+    }
+  ]
+}
