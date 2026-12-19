@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ place.place_name }} — YATRA Pass{% endblock %}
+{% block content %}
+<div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px;">
+    <div style="flex:1;min-width:260px;">
+      <span class="badge badge-info">{{ place.category_name }}</span>
+      <h1 style="margin:8px 0 4px;">{{ place.place_name }}</h1>
+      <p style="color:var(--text-secondary);margin:0 0 14px;">📍 {{ place.city }}, {{ place.state }}</p>
+      {% if place.image_url %}
+        <img src="{{ place.image_url }}" alt="{{ place.place_name }}" style="width:100%;max-height:320px;object-fit:cover;border-radius:12px;margin-bottom:14px;" referrerpolicy="no-referrer" />
+      {% endif %}
+      <p>{{ place.description }}</p>
+      <div class="kpi-grid" style="margin-top:16px;">
+        <div class="kpi-card"><span>Visitor Rating</span><strong>★ {{ '%.1f'|format(place.rating) }} / 5</strong></div>
+        <div class="kpi-card"><span>Entry Fee</span><strong>{{ 'Free entry' if place.entry_fee == 0 else '₹' ~ (place.entry_fee|int) }}</strong></div>
+        <div class="kpi-card"><span>Best Season</span><strong style="font-size:1.05rem;">{{ place.best_time_to_visit }}</strong></div>
+        <div class="kpi-card"><span>Distance</span><strong style="font-size:1.05rem;">{{ (place.distance_km|int ~ ' km') if place.distance_km is not none else 'Unavailable' }}</strong></div>
+      </div>
+    </div>
+    <div class="panel" style="min-width:220px;text-align:center;background:var(--bg-tertiary);">
+      <h3 style="margin-top:0;">Visitor Pass</h3>
+      {{ qr_svg|safe }}
+      <p style="color:var(--text-secondary);font-size:0.8rem;margin:10px 0;">ID #{{ place.place_id }} · {{ place.city }}</p>
+      <button type="button" class="btn btn-secondary" onclick="window.print()">Print Pass</button>
+    </div>
+  </div>
+  <a class="btn btn-secondary" href="{{ url_for('portal.index') }}">← Back to Catalog</a>
+</div>
+{% endblock %}

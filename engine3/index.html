@@ -17,9 +17,9 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=20261219_1" />
+  <link rel="stylesheet" href="styles.css?v=20261219_7" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="app.js?v=20261219_1" defer></script>
+  <script src="app.js?v=20261219_7" defer></script>
 </head>
 
 <body>
@@ -57,10 +57,7 @@
         </button>
         <button class="user-pill-btn" id="userOpenBtn" type="button">
           <span aria-hidden="true">👤</span>
-          <span id="userPillLabel">User Login</span>
-        </button>
-        <button class="admin-open admin-open-light" id="adminOpen" type="button">
-          <span class="admin-icon" aria-hidden="true">↗</span> Admin
+          <span id="userPillLabel">Login</span>
         </button>
       </div>
     </header>
@@ -268,321 +265,15 @@
     <div id="placeDialogContent"></div>
   </dialog>
 
-  <!-- Admin Login Modal (Separate Box) -->
-  <dialog class="admin-login-dialog" id="adminLoginDialog" aria-labelledby="adminLoginTitle">
-    <button class="dialog-close" type="button" data-close-dialog aria-label="Close admin login dialog">×</button>
-    <div class="admin-dialog-content">
-      <p class="section-kicker">ADMIN AUTHENTICATION</p>
-      <h2 id="adminLoginTitle">Admin login</h2>
-      <p class="admin-intro" id="adminIntro">
-        Restricted administrator access. Verified credentials are checked by the Engine 2 backend.
-      </p>
-      <p class="form-message" id="adminMessage" role="status"></p>
-      <form id="adminLoginForm" class="admin-form">
-        <label for="adminUsername">SELECT ADMIN / TEAM MEMBER</label>
-        <select id="adminUsername" name="username" required>
-          <option value="Vivek">Vivek</option>
-          <option value="Gouri">Gouri</option>
-          <option value="Shrilakshmi">Shrilakshmi</option>
-        </select>
-        <label for="adminPassword">Admin password</label>
-        <div class="pw-input-wrap">
-          <input id="adminPassword" name="password" type="password" required autocomplete="current-password"
-            placeholder="Enter admin password" />
-          <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminPassword" aria-label="Show password">Show</button>
-        </div>
-        <button class="search-button" id="adminLoginSubmit" type="submit">Verify &amp; Continue <span aria-hidden="true">→</span></button>
-      </form>
-    </div>
-  </dialog>
-
-  <!-- Admin Dashboard Modal (Separate Box, Opens After Login) -->
-  <dialog class="admin-dialog is-authenticated" id="adminDialog" aria-labelledby="adminDialogTitle">
-    <button class="dialog-close" type="button" data-close-dialog aria-label="Close admin dialog">×</button>
-    <div class="admin-dialog-content">
-      <div class="admin-success-popup" id="adminSuccessPopup" role="alert" hidden>
-        <div class="admin-success-popup-body">
-          <span class="admin-success-icon" aria-hidden="true">✓</span>
-          <div>
-            <strong>Login Successful!</strong>
-            <p>Welcome, Administrator. Manage destinations, images, users, ranking weights, and audit logs.</p>
-          </div>
-        </div>
-        <button type="button" class="admin-success-close" id="closeLoginSuccessPopup" aria-label="Dismiss message">×</button>
-      </div>
-
-      <div class="admin-tools" id="adminTools">
-        <div class="admin-tools-heading">
-          <div class="admin-auth-status">
-            <span class="auth-pill-badge">🔒 Authenticated Admin</span>
-            <h2 id="adminDialogTitle">YATRA Admin Dashboard</h2>
-          </div>
-          <div class="admin-top-actions">
-            <button class="text-button admin-export-btn" id="adminExportCsv" type="button">Export CSV</button>
-            <button class="text-button admin-export-btn" id="adminExportJson" type="button">Export JSON</button>
-            <button class="text-button signout-btn" id="adminLogout" type="button">Sign out</button>
-          </div>
-        </div>
-
-        <div class="admin-dash-tabs" role="tablist" aria-label="Admin dashboard sections">
-          <button type="button" class="admin-dash-tab active" data-admin-tab="overview" role="tab" aria-selected="true">Overview</button>
-          <button type="button" class="admin-dash-tab" data-admin-tab="places" role="tab" aria-selected="false">Destinations</button>
-          <button type="button" class="admin-dash-tab" data-admin-tab="images" role="tab" aria-selected="false">Images</button>
-          <button type="button" class="admin-dash-tab" data-admin-tab="users" role="tab" aria-selected="false">Users</button>
-          <button type="button" class="admin-dash-tab" data-admin-tab="ranking" role="tab" aria-selected="false">Ranking &amp; Logs</button>
-          <button type="button" class="admin-dash-tab" data-admin-tab="security" role="tab" aria-selected="false">Security</button>
-        </div>
-
-        <div class="admin-security-banner" id="adminSecurityBanner" role="alert" hidden>
-          <strong>Security Action Recommended:</strong>
-          <span id="adminSecurityBannerText">Your admin password is weak or flagged in breach checks. Please update it in the Security tab.</span>
-        </div>
-
-        <!-- Tab 1: Overview -->
-        <section class="admin-tab-panel" id="adminTabOverview" data-admin-panel="overview">
-          <div id="adminOverviewStats" class="admin-stats-grid">
-            <p class="catalogue-empty">Loading dashboard metrics…</p>
-          </div>
-          <div class="admin-overview-split">
-            <div class="admin-overview-box">
-              <h3>Recent Destinations</h3>
-              <div id="adminRecentPlaces" class="admin-mini-list"></div>
-            </div>
-            <div class="admin-overview-box">
-              <h3>Recent Admin Activity</h3>
-              <div id="adminRecentActivity" class="admin-mini-list"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Tab 2: Destinations CRUD & Live Preview -->
-        <section class="admin-tab-panel" id="adminTabPlaces" data-admin-panel="places" hidden>
-          <div class="admin-workspace-split">
-            <!-- Form Column -->
-            <div class="admin-form-col">
-              <form id="placeForm" class="admin-form admin-place-form">
-                <input id="placeId" name="place_id" type="hidden" />
-                <label for="placeName">Place name</label>
-                <input id="placeName" name="place_name" required maxlength="120" placeholder="e.g. Abbey Falls" />
-
-                <div class="admin-form-split">
-                  <div>
-                    <label for="placeCity">City</label>
-                    <input id="placeCity" name="city" required maxlength="100" placeholder="e.g. Madikeri" />
-                  </div>
-                  <div>
-                    <label for="placeState">State</label>
-                    <input id="placeState" name="state" value="Karnataka" required maxlength="100" />
-                  </div>
-                </div>
-
-                <div class="admin-form-split">
-                  <div>
-                    <label for="placeCategories">Categories <span class="label-hint">(comma separated)</span></label>
-                    <input id="placeCategories" name="categories" placeholder="Waterfall, Nature" required />
-                  </div>
-                  <div>
-                    <label for="placeDistance">Distance from Hubballi (km)</label>
-                    <input id="placeDistance" name="distance_km" type="number" min="0" step="1" placeholder="Auto or enter km" />
-                  </div>
-                </div>
-
-                <label for="placeDescription">Description</label>
-                <textarea id="placeDescription" name="description" rows="3" required maxlength="1000"
-                  placeholder="Describe scenic features, highlights, or visiting charm…"></textarea>
-
-                <div class="admin-form-split">
-                  <div>
-                    <label for="placeFee">Entry fee (₹)</label>
-                    <input id="placeFee" name="entry_fee" type="number" min="0" step="0.01" placeholder="e.g. 0" required />
-                  </div>
-                  <div>
-                    <label for="placeRating">Rating (1 to 5)</label>
-                    <input id="placeRating" name="rating" type="number" min="1" max="5" step="0.1" placeholder="e.g. 4.5" required />
-                  </div>
-                </div>
-
-                <div class="admin-form-split">
-                  <div>
-                    <label for="placePopularity">Popularity (0 to 100)</label>
-                    <input id="placePopularity" name="popularity" type="number" min="0" max="100" step="1" placeholder="e.g. 80" />
-                  </div>
-                  <div>
-                    <label for="placeBestTime">Best Time to Visit</label>
-                    <input id="placeBestTime" name="best_time_to_visit" placeholder="e.g. October to March" maxlength="100" />
-                  </div>
-                </div>
-
-                <div class="admin-form-actions">
-                  <button class="search-button" type="submit" id="placeSaveButton">
-                    Save place <span aria-hidden="true">→</span>
-                  </button>
-                  <button class="text-button" id="cancelEdit" type="button" hidden>Cancel edit</button>
-                </div>
-                <p class="form-message" id="placeMessage" role="status"></p>
-              </form>
-
-              <div class="admin-catalogue">
-                <div class="admin-catalogue-header">
-                  <h3>Current catalogue</h3>
-                  <div class="admin-catalogue-filters">
-                    <input id="adminPlacesSearch" type="search" placeholder="Search place or city…" aria-label="Filter catalogue" />
-                    <select id="adminPlacesCategory" aria-label="Filter by category">
-                      <option value="">All categories</option>
-                    </select>
-                  </div>
-                </div>
-                <div id="adminPlacesList" class="admin-places-list">
-                  <p class="catalogue-empty">Sign in to load place records.</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Live Preview Column -->
-            <div class="admin-preview-col">
-              <div class="admin-preview-sticky">
-                <div class="preview-panel-header">
-                  <div class="preview-header-left">
-                    <span class="preview-pulse-dot" aria-hidden="true"></span>
-                    <strong>LIVE PREVIEW</strong>
-                  </div>
-                  <span class="preview-hint-text">Updates as you edit</span>
-                </div>
-                <div id="adminLivePreviewCard" class="admin-live-preview-box">
-                  <!-- Dynamically generated live preview card -->
-                </div>
-                <button type="button" class="admin-preview-guide-btn" id="adminPreviewGuideBtn">
-                  <span>View Full Travel Guide Preview</span>
-                  <span aria-hidden="true">↗</span>
-                </button>
-                <p class="admin-preview-tip">
-                  💡 Submitting saves the destination and opens its full travel guide preview.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Tab 3: Intelligent Image Management -->
-        <section class="admin-tab-panel" id="adminTabImages" data-admin-panel="images" hidden>
-          <div class="admin-section-header">
-            <h3>Destination Image Verification &amp; Replacement</h3>
-            <p>Review image sources and verification status. Only assign authentic destination photographs.</p>
-          </div>
-          <div id="adminImagesList" class="admin-images-grid">
-            <p class="catalogue-empty">Loading destination images…</p>
-          </div>
-        </section>
-
-        <!-- Tab 4: User Management -->
-        <section class="admin-tab-panel" id="adminTabUsers" data-admin-panel="users" hidden>
-          <div class="admin-section-header admin-users-toolbar">
-            <div>
-              <h3>Registered Travelers</h3>
-              <p>Manage user access securely. Passwords and tokens are never displayed.</p>
-            </div>
-            <input id="adminUsersSearch" type="search" placeholder="Search users by name or email…" aria-label="Search users" />
-          </div>
-          <div id="adminUsersList" class="admin-users-list">
-            <p class="catalogue-empty">Loading users…</p>
-          </div>
-        </section>
-
-        <!-- Tab 5: Ranking Configuration & Audit Logs -->
-        <section class="admin-tab-panel" id="adminTabRanking" data-admin-panel="ranking" hidden>
-          <div class="admin-ranking-grid">
-            <form id="adminWeightsForm" class="admin-form admin-weights-box">
-              <h3>Ranking Weights (Sum must equal 1.00)</h3>
-              <p class="admin-intro">Composite score is scaled 1–5 while preserving deterministic tie-breaking.</p>
-              <div class="admin-form-split">
-                <div>
-                  <label for="wRatingInput">Rating Weight</label>
-                  <input id="wRatingInput" name="wRating" type="number" min="0" max="1" step="0.05" value="0.40" required />
-                </div>
-                <div>
-                  <label for="wPopularityInput">Popularity Weight</label>
-                  <input id="wPopularityInput" name="wPopularity" type="number" min="0" max="1" step="0.05" value="0.30" required />
-                </div>
-              </div>
-              <div class="admin-form-split">
-                <div>
-                  <label for="wPreferenceInput">Category Preference</label>
-                  <input id="wPreferenceInput" name="wPreference" type="number" min="0" max="1" step="0.05" value="0.20" required />
-                </div>
-                <div>
-                  <label for="wDistanceInput">Distance Weight</label>
-                  <input id="wDistanceInput" name="wDistance" type="number" min="0" max="1" step="0.05" value="0.10" required />
-                </div>
-              </div>
-              <label for="wCostInput">Cost / Budget Weight</label>
-              <input id="wCostInput" name="wCost" type="number" min="0" max="1" step="0.05" value="0.00" required />
-              <p class="form-message" id="adminWeightsMessage" role="status"></p>
-              <div class="admin-form-actions">
-                <button type="button" class="text-button" id="previewWeightsBtn">Preview Top 5</button>
-                <button type="submit" class="search-button" id="saveWeightsBtn">Apply Weights</button>
-              </div>
-              <div id="adminWeightsPreview" class="admin-mini-list" hidden></div>
-            </form>
-
-            <div class="admin-audit-box">
-              <div class="admin-catalogue-header">
-                <h3>Security &amp; Audit Logs</h3>
-                <button type="button" class="text-button" id="refreshAuditLogsBtn">Refresh</button>
-              </div>
-              <div id="adminAuditLogsList" class="admin-audit-list">
-                <p class="catalogue-empty">Loading audit logs…</p>
-              </div>
-            </div>
-          </div>
-        </section>
-        <!-- Tab 6: Security Status & Change Password -->
-        <section class="admin-tab-panel" id="adminTabSecurity" data-admin-panel="security" hidden>
-          <div class="admin-ranking-grid">
-            <div class="admin-overview-box">
-              <h3>Admin Security Status</h3>
-              <div id="adminSecurityStatusBox" class="admin-mini-list">
-                <p class="catalogue-empty">Loading security status…</p>
-              </div>
-            </div>
-
-            <form id="adminChangePasswordForm" class="admin-form admin-weights-box">
-              <h3>Change Admin Password</h3>
-              <p class="pw-requirements-hint">Minimum 12 characters (16+ recommended), mixing uppercase, lowercase, numbers, and symbols. Screened against breached and predictable passwords.</p>
-              <label for="adminCurPassword">Current Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminCurPassword" name="current_password" type="password" required autocomplete="current-password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminCurPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminNewPassword">New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminNewPassword" name="new_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Min 12 characters" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminNewPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminConfirmPassword">Confirm New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminConfirmPassword" name="confirm_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Re-enter new password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminConfirmPassword" aria-label="Show password">Show</button>
-              </div>
-              <p class="form-message" id="adminChangePwMessage" role="status"></p>
-              <div class="admin-form-actions">
-                <button type="submit" class="search-button" id="adminChangePwBtn">Update Password &amp; Rotate Session <span aria-hidden="true">→</span></button>
-              </div>
-            </form>
-          </div>
-        </section>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- User Login, Details & Favorites Modal (Pill-styled) -->
+  <!-- User Login, Details & Favorites Modal -->
   <dialog class="user-dialog" id="userDialog" aria-labelledby="userDialogTitle">
     <button class="dialog-close" type="button" data-close-dialog aria-label="Close user dialog">×</button>
-    <div class="admin-dialog-content">
-      <!-- View 1: Sign In / Register -->
+    <div class="admin-dialog-content user-dialog-body">
+      <!-- View 1: Sign In / Create Account -->
       <div id="userAuthView">
-        <p class="section-kicker">TRAVELER ACCOUNT</p>
+        <p class="section-kicker">MY ACCOUNT</p>
         <h2 id="userDialogTitle">Welcome to Yatra</h2>
-        <p class="admin-intro">Sign in or create an account to save your details and favorite Karnataka destinations.</p>
+        <p class="admin-intro">Sign in or create a new account. New accounts start empty with no saved favorites or preferences.</p>
 
         <div class="user-pill-tabs" role="tablist" aria-label="Account mode">
           <button type="button" class="user-pill-tab active" id="tabUserLogin" role="tab" aria-selected="true">Sign In</button>
@@ -623,146 +314,102 @@
               </div>
             </div>
           </div>
-          <p class="pw-requirements-hint" id="userPwStrengthHint">Password must be at least 6 characters and include both letters and numbers.</p>
-          <div class="admin-form-split">
-            <div>
-              <label for="userRegCity">City <span class="label-hint">(optional)</span></label>
-              <input id="userRegCity" name="city" type="text" maxlength="80" placeholder="e.g. Hubballi" />
-            </div>
-            <div>
-              <label for="userRegPhone">Phone <span class="label-hint">(optional)</span></label>
-              <input id="userRegPhone" name="phone" type="tel" maxlength="20" placeholder="+91 98765 43210" />
-            </div>
-          </div>
+          <p class="pw-requirements-hint" id="userPwStrengthHint">At least 6 characters with both letters and numbers.</p>
           <button class="search-button user-pill-submit" id="userRegisterSubmit" type="submit">Create Account <span aria-hidden="true">→</span></button>
         </form>
       </div>
 
-      <!-- View 2: User Dashboard, Preferences, Recent Searches & Saved Favorites -->
+      <!-- View 2: Clean Tabbed User Details -->
       <div id="userProfileView" hidden>
-        <div class="admin-success-popup" id="userSuccessPopup" role="alert" hidden>
-          <div class="admin-success-popup-body">
-            <span class="admin-success-icon" aria-hidden="true">✓</span>
-            <div>
-              <strong id="userSuccessTitle">Login Successful!</strong>
-              <p id="userSuccessSubtitle">Your traveler profile, preferences, and favorite places are synced.</p>
-            </div>
-          </div>
-          <button type="button" class="admin-success-close" id="closeUserSuccessPopup" aria-label="Dismiss message">×</button>
-        </div>
-
-        <div class="admin-tools-heading">
-          <div class="admin-auth-status">
-            <span class="auth-pill-badge">👤 Traveler Dashboard</span>
+        <div class="user-dash-header">
+          <div>
+            <p class="section-kicker">MY ACCOUNT</p>
             <h2 id="userProfileNameHeading">Welcome back</h2>
           </div>
-          <div class="admin-top-actions">
-            <button type="button" class="text-button" id="userQuickSearchBtn">Search Places</button>
-            <button class="user-pill-signout" id="userLogoutBtn" type="button">Sign out</button>
-          </div>
+          <button class="user-pill-signout" id="userLogoutBtn" type="button">Sign out</button>
         </div>
 
-        <div class="user-profile-grid">
-          <div class="user-left-col">
-            <form id="userProfileForm" class="admin-form user-pill-form">
-              <h3>Profile &amp; Saved Travel Preferences</h3>
-              <label for="profileName">Full name</label>
-              <input id="profileName" name="name" type="text" required maxlength="100" />
-              <label for="profileEmail">Email address</label>
-              <input id="profileEmail" name="email" type="email" disabled />
-              <div class="admin-form-split">
-                <div>
-                  <label for="profileCity">City</label>
-                  <input id="profileCity" name="city" type="text" maxlength="80" />
-                </div>
-                <div>
-                  <label for="profilePhone">Phone</label>
-                  <input id="profilePhone" name="phone" type="tel" maxlength="20" />
-                </div>
+        <div class="user-dash-tabs" role="tablist" aria-label="Account sections">
+          <button type="button" class="user-dash-tab active" id="userTabProfile" role="tab" aria-selected="true">Profile</button>
+          <button type="button" class="user-dash-tab" id="userTabFavorites" role="tab" aria-selected="false">Favorites (<span id="userFavoritesCount">0</span>)</button>
+          <button type="button" class="user-dash-tab" id="userTabPreferences" role="tab" aria-selected="false">Preferences</button>
+        </div>
+
+        <!-- Tab 1: Profile Details -->
+        <section class="user-dash-panel" id="userPanelProfile" role="tabpanel" aria-labelledby="userTabProfile">
+          <form id="userProfileForm" class="admin-form user-pill-form">
+            <label for="profileName">Full name</label>
+            <input id="profileName" name="name" type="text" required maxlength="100" />
+            <label for="profileEmail">Email address</label>
+            <input id="profileEmail" name="email" type="email" disabled />
+            <div class="admin-form-split">
+              <div>
+                <label for="profileCity">City <span class="label-hint">(optional)</span></label>
+                <input id="profileCity" name="city" type="text" maxlength="80" placeholder="Add your city" />
               </div>
-              <div class="admin-form-split">
-                <div>
-                  <label for="prefCategory">Preferred Category</label>
-                  <select id="prefCategory" name="pref_category">
-                    <option value="0">Any category</option>
-                    <option value="1">Beach</option>
-                    <option value="2">Historical</option>
-                    <option value="3">Nature</option>
-                    <option value="4">Temple</option>
-                    <option value="5">Wildlife</option>
-                    <option value="6">Hill Station</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="prefMaxBudget">Max Budget (₹)</label>
-                  <input id="prefMaxBudget" name="pref_budget" type="number" min="0" step="10" placeholder="No limit" />
-                </div>
+              <div>
+                <label for="profilePhone">Phone <span class="label-hint">(optional)</span></label>
+                <input id="profilePhone" name="phone" type="tel" maxlength="20" placeholder="Add phone number" />
               </div>
-              <div class="admin-form-split">
-                <div>
-                  <label for="prefMinRating">Min Rating (0–5)</label>
-                  <input id="prefMinRating" name="pref_rating" type="number" min="0" max="5" step="0.1" placeholder="Any" />
-                </div>
-                <div>
-                  <label for="prefMaxDistance">Max Distance (km)</label>
-                  <input id="prefMaxDistance" name="pref_distance" type="number" min="0" step="10" placeholder="Any" />
-                </div>
-              </div>
-              <div class="admin-form-actions">
-                <button class="search-button user-pill-submit" type="submit">Save Profile &amp; Preferences <span aria-hidden="true">→</span></button>
-                <button class="text-button" id="applyUserPrefsBtn" type="button">Apply to Search</button>
-              </div>
+            </div>
+            <div class="user-form-footer">
+              <button class="search-button user-pill-submit" type="submit">Save Details</button>
               <p class="form-message" id="userProfileMessage" role="status"></p>
-            </form>
-
-            <div class="user-recent-panel">
-              <h3>Recent Searches</h3>
-              <div id="userRecentSearches" class="user-recent-chips">
-                <p class="catalogue-empty">Your recent searches will appear here.</p>
-              </div>
             </div>
+          </form>
+        </section>
+
+        <!-- Tab 2: Saved Favorites -->
+        <section class="user-dash-panel" id="userPanelFavorites" role="tabpanel" aria-labelledby="userTabFavorites" hidden>
+          <div id="userFavoritesList" class="user-favorites-list">
+            <p class="catalogue-empty">No favorite places saved yet.</p>
           </div>
+        </section>
 
-          <div class="user-favorites-panel">
-            <h3>My Favorite Places (<span id="userFavoritesCount">0</span>)</h3>
-            <div id="userFavoritesList" class="user-favorites-list">
-              <p class="catalogue-empty">Click the ♥ heart on any place to save it here.</p>
-            </div>
-          </div>
-        </div>
-        <!-- Tab 6: Security Status & Change Password -->
-        <section class="admin-tab-panel" id="adminTabSecurity" data-admin-panel="security" hidden>
-          <div class="admin-ranking-grid">
-            <div class="admin-overview-box">
-              <h3>Admin Security Status</h3>
-              <div id="adminSecurityStatusBox" class="admin-mini-list">
-                <p class="catalogue-empty">Loading security status…</p>
+        <!-- Tab 3: Optional Travel Preferences & Recent Searches -->
+        <section class="user-dash-panel" id="userPanelPreferences" role="tabpanel" aria-labelledby="userTabPreferences" hidden>
+          <form id="userPreferencesForm" class="admin-form user-pill-form">
+            <p class="user-panel-note">Optional defaults you can apply when searching. Nothing is set unless you choose it.</p>
+            <div class="admin-form-split">
+              <div>
+                <label for="prefCategory">Preferred Category</label>
+                <select id="prefCategory" name="pref_category">
+                  <option value="0">Any category</option>
+                  <option value="1">Beach</option>
+                  <option value="2">Historical</option>
+                  <option value="3">Nature</option>
+                  <option value="4">Temple</option>
+                  <option value="5">Wildlife</option>
+                  <option value="6">Hill Station</option>
+                </select>
+              </div>
+              <div>
+                <label for="prefMaxBudget">Max Budget (₹)</label>
+                <input id="prefMaxBudget" name="pref_budget" type="number" min="0" step="10" placeholder="No limit" />
               </div>
             </div>
+            <div class="admin-form-split">
+              <div>
+                <label for="prefMinRating">Min Rating (0–5)</label>
+                <input id="prefMinRating" name="pref_rating" type="number" min="0" max="5" step="0.1" placeholder="Any" />
+              </div>
+              <div>
+                <label for="prefMaxDistance">Max Distance (km)</label>
+                <input id="prefMaxDistance" name="pref_distance" type="number" min="0" step="10" placeholder="Any" />
+              </div>
+            </div>
+            <div class="user-form-footer">
+              <button class="search-button user-pill-submit" type="submit">Save Preferences</button>
+              <button class="user-secondary-btn" id="applyUserPrefsBtn" type="button">Apply to Search</button>
+            </div>
+            <p class="form-message" id="userPrefsMessage" role="status"></p>
+          </form>
 
-            <form id="adminChangePasswordForm" class="admin-form admin-weights-box">
-              <h3>Change Admin Password</h3>
-              <p class="pw-requirements-hint">Minimum 12 characters (16+ recommended), mixing uppercase, lowercase, numbers, and symbols. Screened against breached and predictable passwords.</p>
-              <label for="adminCurPassword">Current Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminCurPassword" name="current_password" type="password" required autocomplete="current-password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminCurPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminNewPassword">New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminNewPassword" name="new_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Min 12 characters" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminNewPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminConfirmPassword">Confirm New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminConfirmPassword" name="confirm_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Re-enter new password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminConfirmPassword" aria-label="Show password">Show</button>
-              </div>
-              <p class="form-message" id="adminChangePwMessage" role="status"></p>
-              <div class="admin-form-actions">
-                <button type="submit" class="search-button" id="adminChangePwBtn">Update Password &amp; Rotate Session <span aria-hidden="true">→</span></button>
-              </div>
-            </form>
+          <div class="user-recent-panel">
+            <h3>Recent Searches</h3>
+            <div id="userRecentSearches" class="user-recent-chips">
+              <p class="catalogue-empty">No recent searches yet.</p>
+            </div>
           </div>
         </section>
       </div>
@@ -789,46 +436,11 @@
       <p class="admin-intro">Top trending destinations ranked by traveler popularity and visitor ratings.</p>
       <div class="trending-grid" id="trendingGrid">
         <!-- Populated dynamically from live places -->
-        <!-- Tab 6: Security Status & Change Password -->
-        <section class="admin-tab-panel" id="adminTabSecurity" data-admin-panel="security" hidden>
-          <div class="admin-ranking-grid">
-            <div class="admin-overview-box">
-              <h3>Admin Security Status</h3>
-              <div id="adminSecurityStatusBox" class="admin-mini-list">
-                <p class="catalogue-empty">Loading security status…</p>
-              </div>
-            </div>
-
-            <form id="adminChangePasswordForm" class="admin-form admin-weights-box">
-              <h3>Change Admin Password</h3>
-              <p class="pw-requirements-hint">Minimum 12 characters (16+ recommended), mixing uppercase, lowercase, numbers, and symbols. Screened against breached and predictable passwords.</p>
-              <label for="adminCurPassword">Current Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminCurPassword" name="current_password" type="password" required autocomplete="current-password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminCurPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminNewPassword">New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminNewPassword" name="new_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Min 12 characters" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminNewPassword" aria-label="Show password">Show</button>
-              </div>
-              <label for="adminConfirmPassword">Confirm New Password</label>
-              <div class="pw-input-wrap">
-                <input id="adminConfirmPassword" name="confirm_password" type="password" required minlength="12" autocomplete="new-password" placeholder="Re-enter new password" />
-                <button type="button" class="pw-toggle-btn" data-toggle-pw="#adminConfirmPassword" aria-label="Show password">Show</button>
-              </div>
-              <p class="form-message" id="adminChangePwMessage" role="status"></p>
-              <div class="admin-form-actions">
-                <button type="submit" class="search-button" id="adminChangePwBtn">Update Password &amp; Rotate Session <span aria-hidden="true">→</span></button>
-              </div>
-            </form>
-          </div>
-        </section>
       </div>
     </div>
   </dialog>
 
-  <button class="go-top-btn" id="goTopBtn" type="button" aria-label="Go to top of page" title="Go to top">↑</button>
+  <button class="go-top-btn" id="goTopBtn" type="button" aria-label="Go to top of page" title="Go to top" aria-hidden="true">↑</button>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 

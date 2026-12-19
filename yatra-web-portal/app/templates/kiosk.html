@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Quick Kiosk — YATRA{% endblock %}
+{% block content %}
+<div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div>
+      <h1 style="margin:0;">Public Tourism Kiosk Terminal</h1>
+      <p style="margin:4px 0 0;color:var(--text-secondary);">Tap a category or search a destination for instant directions and visitor passes.</p>
+    </div>
+    <span class="badge {{ 'badge-success' if engine_mode == 'online' else 'badge-warning' }}">
+      {{ 'Online' if engine_mode == 'online' else 'Offline Cache' }}
+    </span>
+  </div>
+
+  <form method="get" action="{{ url_for('portal.kiosk') }}" class="form-row" style="margin:18px 0;">
+    <input type="search" name="q" value="{{ q }}" placeholder="Tap to search destination..." />
+    <select name="category_id">
+      <option value="0">All Categories</option>
+      {% for c in categories %}
+        <option value="{{ c.category_id }}" {{ 'selected' if selected_category == c.category_id else '' }}>{{ c.category_name }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary" type="submit">Find Now</button>
+  </form>
+
+  <div class="cards-grid">
+    {% for p in places %}
+    <article class="card">
+      <div class="card-body">
+        <span class="badge badge-info">{{ p.category_name }}</span>
+        <h3 style="margin:4px 0;">{{ p.place_name }}</h3>
+        <div style="color:var(--text-secondary);font-size:0.86rem;">📍 {{ p.city }} · ★ {{ '%.1f'|format(p.rating) }}</div>
+        <a class="btn btn-primary" style="margin-top:8px;" href="{{ url_for('portal.place_detail', place_id=p.place_id) }}">Open Pass →</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

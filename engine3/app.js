@@ -557,17 +557,16 @@ function cardImageUrl(url) {
 
 function ensurePlaceImagesLoaded() {
   if (placeImagesPromise) return placeImagesPromise;
-  placeImagesPromise = fetch("./place_images.json")
-    .then(res => (res.ok ? res.json() : []))
-    .then(list => {
-      if (Array.isArray(list)) {
-        for (const item of list) {
-          if (item.place_id !== undefined && item.place_id !== null) {
-            placeImagesById.set(String(item.place_id), item);
-          }
-          if (item.place_name) {
-            placeImagesByName.set(String(item.place_name).toLowerCase().trim(), item);
-          }
+  placeImagesPromise = fetch(`${API_BASE}/api/places/images`)
+    .then(res => (res.ok ? res.json() : { images: [] }))
+    .then(payload => {
+      const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.images) ? payload.images : []);
+      for (const item of list) {
+        if (item.place_id !== undefined && item.place_id !== null) {
+          placeImagesById.set(String(item.place_id), item);
+        }
+        if (item.place_name) {
+          placeImagesByName.set(String(item.place_name).toLowerCase().trim(), item);
         }
       }
     })
@@ -906,6 +905,25 @@ function cardMarkup(place, index, isPreview) {
         <button class="details-button" type="button" data-place-id="${escapeHtml(place.place_id)}">View Details <span aria-hidden="true">→</span></button>
       </div>
       ${scoreMarkup}
+      ${(() => {
+        const why = place.whyRecommended || "";
+        const bd = place.breakdown || {};
+        const items = [
+          ["Relevance", bd.relevance],
+          ["Bayes Rating", bd.bayesian_rating],
+          ["Popularity", bd.popularity],
+          ["Category", bd.category],
+          ["Distance", bd.distance],
+          ["Budget Fit", bd.budget_fit],
+          ["Personalisation", bd.personalisation],
+          ["Season", bd.season]
+        ].filter(([, f]) => f && Number(f.weight) > 0);
+        if (!why && !items.length) return "";
+        const rows = items.map(([label, f]) =>
+          `<div class="why-row"><span>${label}</span><span>${Math.round(Number(f.norm || 0) * 100)}% × ${Math.round(Number(f.weight || 0) * 100)}% = +${Number(f.contribution || 0).toFixed(3)}</span></div>`
+        ).join("");
+        return `<details class="why-this-box"><summary>Why this?</summary><p class="why-summary">${escapeHtml(why)}</p>${rows ? `<div class="why-breakdown">${rows}</div>` : ""}</details>`;
+      })()}
     </div>
   </article>`;
 }
@@ -1899,7 +1917,8 @@ function beginEdit(placeId) {
   if (form.elements.popularity) form.elements.popularity.value = place.popularity ?? "";
   if (form.elements.best_time_to_visit) form.elements.best_time_to_visit.value = place.best_time_to_visit || "";
   document.querySelector("#placeSaveButton").innerHTML = 'Update place <span aria-hidden="true">→</span>';
-  document.querySelector("#cancelEdit").hidden = false;
+  const cancelBtn = document.querySelector("#cancelEdit");
+  if (cancelBtn) cancelBtn.hidden = false;
   updatePlaceLivePreview();
   document.querySelector("#placeName").focus();
 }
@@ -1936,12 +1955,13 @@ function resetPlaceForm() {
   if (form.elements.popularity) form.elements.popularity.value = "";
   if (form.elements.best_time_to_visit) form.elements.best_time_to_visit.value = "";
   document.querySelector("#placeSaveButton").innerHTML = 'Save place <span aria-hidden="true">→</span>';
-  document.querySelector("#cancelEdit").hidden = true;
+  const cancelBtn = document.querySelector("#cancelEdit");
+  if (cancelBtn) cancelBtn.hidden = true;
   updatePlaceLivePreview();
 }
 
 document.querySelectorAll("[data-close-dialog]").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
-document.querySelector("#adminOpen").addEventListener("click", openAdmin);
+document.querySelector("#adminOpen")?.addEventListener("click", openAdmin);
 elements.form.addEventListener("submit", event => { event.preventDefault(); runSearch(); });
 elements.query.addEventListener("input", renderSuggestions);
 elements.query.addEventListener("keydown", event => {
@@ -1989,7 +2009,7 @@ elements.emptySuggestions.addEventListener("click", event => {
   runSearch();
 });
 
-document.querySelector("#adminLoginForm").addEventListener("submit", async event => {
+document.querySelector("#adminLoginForm")?.addEventListener("submit", async event => {
   event.preventDefault();
   const formElement = event.currentTarget;
   const submitBtn = document.querySelector("#adminLoginSubmit");
@@ -2183,7 +2203,7 @@ document.querySelector("#closeLoginSuccessPopup")?.addEventListener("click", () 
   if (elements.adminSuccessPopup) elements.adminSuccessPopup.hidden = true;
 });
 
-document.querySelector("#adminLogout").addEventListener("click", async () => {
+document.querySelector("#adminLogout")?.addEventListener("click", async () => {
   try {
     await fetch(`${API_BASE}/auth/logout`, {
       method: "POST",
@@ -2196,7 +2216,7 @@ document.querySelector("#adminLogout").addEventListener("click", async () => {
   showToast("You are signed out.");
 });
 
-document.querySelector("#placeForm").addEventListener("submit", async event => {
+document.querySelector("#placeForm")?.addEventListener("submit", async event => {
   event.preventDefault();
   elements.placeMessage.textContent = "";
 
@@ -2258,7 +2278,7 @@ document.querySelector("#placeForm").addEventListener("submit", async event => {
   }
 });
 
-document.querySelector("#cancelEdit").addEventListener("click", resetPlaceForm);
+document.querySelector("#cancelEdit")?.addEventListener("click", resetPlaceForm);
 
 const placeFormElem = document.querySelector("#placeForm");
 if (placeFormElem) {
@@ -2518,7 +2538,7 @@ function updateUserUi() {
       userLabel.textContent = firstName;
       userBtn.classList.add("is-signed-in");
     } else {
-      userLabel.textContent = "User Login";
+      userLabel.textContent = "Login";
       userBtn.classList.remove("is-signed-in");
     }
   }
@@ -2545,7 +2565,7 @@ function updateUserUi() {
 function renderUserProfileAndFavorites() {
   if (!currentUser) return;
   const heading = document.querySelector("#userProfileNameHeading");
-  if (heading) heading.textContent = currentUser.name ? `Welcome, ${currentUser.name}` : "My Account";
+  if (heading) heading.textContent = currentUser.name ? currentUser.name : "My Account";
 
   const profileForm = document.querySelector("#userProfileForm");
   if (profileForm) {
@@ -2553,20 +2573,24 @@ function renderUserProfileAndFavorites() {
     profileForm.elements.email.value = currentUser.email || "";
     profileForm.elements.city.value = currentUser.city || "";
     profileForm.elements.phone.value = currentUser.phone || "";
+  }
+
+  const prefsForm = document.querySelector("#userPreferencesForm");
+  if (prefsForm) {
     const prefs = currentUser.preferences || {};
-    if (profileForm.elements.pref_category) profileForm.elements.pref_category.value = String(prefs.category_id ?? 0);
-    if (profileForm.elements.pref_budget) profileForm.elements.pref_budget.value = prefs.max_budget >= 0 ? String(prefs.max_budget) : "";
-    if (profileForm.elements.pref_rating) profileForm.elements.pref_rating.value = prefs.min_rating > 0 ? String(prefs.min_rating) : "";
-    if (profileForm.elements.pref_distance) profileForm.elements.pref_distance.value = prefs.max_distance >= 0 ? String(prefs.max_distance) : "";
+    if (prefsForm.elements.pref_category) prefsForm.elements.pref_category.value = String(prefs.category_id ?? 0);
+    if (prefsForm.elements.pref_budget) prefsForm.elements.pref_budget.value = prefs.max_budget >= 0 ? String(prefs.max_budget) : "";
+    if (prefsForm.elements.pref_rating) prefsForm.elements.pref_rating.value = prefs.min_rating > 0 ? String(prefs.min_rating) : "";
+    if (prefsForm.elements.pref_distance) prefsForm.elements.pref_distance.value = prefs.max_distance >= 0 ? String(prefs.max_distance) : "";
   }
 
   const recentEl = document.querySelector("#userRecentSearches");
   if (recentEl) {
     const searches = Array.isArray(currentUser.recent_searches) ? currentUser.recent_searches : [];
     if (!searches.length) {
-      recentEl.innerHTML = '<p class="catalogue-empty">Your recent searches will appear here.</p>';
+      recentEl.innerHTML = '<p class="catalogue-empty">No recent searches yet.</p>';
     } else {
-      recentEl.innerHTML = searches.map(term => `<button type="button" class="user-recent-chip" data-recent-q="${escapeHtml(term)}">🔍 ${escapeHtml(term)}</button>`).join("");
+      recentEl.innerHTML = searches.map(term => `<button type="button" class="user-recent-chip" data-recent-q="${escapeHtml(term)}">${escapeHtml(term)}</button>`).join("");
       recentEl.querySelectorAll("[data-recent-q]").forEach(btn => {
         btn.addEventListener("click", () => {
           elements.userDialog?.close();
@@ -2586,7 +2610,7 @@ function renderUserProfileAndFavorites() {
   if (!listEl) return;
 
   if (!favIds.length) {
-    listEl.innerHTML = '<p class="catalogue-empty">Click the ♥ heart on any place to save it here.</p>';
+    listEl.innerHTML = '<p class="catalogue-empty">No favorite places saved yet. Click the ♥ icon on any place to save it here.</p>';
     return;
   }
 
@@ -2635,17 +2659,33 @@ function switchUserAuthTab(mode) {
   if (elements.userAuthMessage) elements.userAuthMessage.textContent = "";
 }
 
+function switchUserProfileTab(tab = "profile") {
+  const tabs = {
+    profile: { btn: document.querySelector("#userTabProfile"), panel: document.querySelector("#userPanelProfile") },
+    favorites: { btn: document.querySelector("#userTabFavorites"), panel: document.querySelector("#userPanelFavorites") },
+    preferences: { btn: document.querySelector("#userTabPreferences"), panel: document.querySelector("#userPanelPreferences") }
+  };
+  Object.entries(tabs).forEach(([key, entry]) => {
+    const active = key === tab;
+    entry.btn?.classList.toggle("active", active);
+    entry.btn?.setAttribute("aria-selected", String(active));
+    if (entry.panel) entry.panel.hidden = !active;
+  });
+}
+
 let userProfileCloseTimer;
 
-function openUserDialog(notice = "") {
+function openUserDialog(notice = "", tab = "profile") {
   if (!elements.userDialog) return;
   window.clearTimeout(userProfileCloseTimer);
   if (currentUser) {
     if (elements.userAuthView) elements.userAuthView.hidden = true;
     if (elements.userProfileView) elements.userProfileView.hidden = false;
-    if (elements.userSuccessPopup) elements.userSuccessPopup.hidden = true;
     if (elements.userProfileMessage) elements.userProfileMessage.textContent = "";
+    const prefsMsg = document.querySelector("#userPrefsMessage");
+    if (prefsMsg) prefsMsg.textContent = "";
     renderUserProfileAndFavorites();
+    switchUserProfileTab(tab);
   } else {
     if (elements.userAuthView) elements.userAuthView.hidden = false;
     if (elements.userProfileView) elements.userProfileView.hidden = true;
@@ -2718,7 +2758,10 @@ async function completeUserAuth(payload, isRegister) {
   currentUser = payload.user;
   sessionStorage.setItem("yatraUserToken", userToken);
 
-  if (pendingFavoritePlaceId) {
+  if (isRegister) {
+    // New accounts must always start completely empty (no default favorites or preferences).
+    pendingFavoritePlaceId = null;
+  } else if (pendingFavoritePlaceId) {
     const favId = pendingFavoritePlaceId;
     pendingFavoritePlaceId = null;
     await toggleFavorite(favId);
@@ -2727,27 +2770,23 @@ async function completeUserAuth(payload, isRegister) {
   updateUserUi();
   if (elements.userAuthView) elements.userAuthView.hidden = true;
   if (elements.userProfileView) elements.userProfileView.hidden = false;
-  if (elements.userSuccessPopup) {
-    document.querySelector("#userSuccessTitle").textContent = isRegister ? "Account Created & Signed In!" : "Login Successful!";
-    document.querySelector("#userSuccessSubtitle").textContent = `Welcome, ${currentUser.name}. Your details and favorites are saved.`;
-    elements.userSuccessPopup.hidden = false;
-  }
-  showToast(`✓ Welcome, ${currentUser.name}!`);
+  switchUserProfileTab("profile");
+  showToast(isRegister ? `Account created. Welcome, ${currentUser.name}!` : `Welcome back, ${currentUser.name}!`);
 }
 
-document.querySelector("#userOpenBtn")?.addEventListener("click", () => openUserDialog());
+document.querySelector("#userOpenBtn")?.addEventListener("click", () => openUserDialog("", "profile"));
 document.querySelector("#favoritesOpenBtn")?.addEventListener("click", () => {
   if (!currentUser) {
     openUserDialog("Sign in to view your saved favorite places.");
   } else {
-    openUserDialog();
+    openUserDialog("", "favorites");
   }
 });
+document.querySelector("#userTabProfile")?.addEventListener("click", () => switchUserProfileTab("profile"));
+document.querySelector("#userTabFavorites")?.addEventListener("click", () => switchUserProfileTab("favorites"));
+document.querySelector("#userTabPreferences")?.addEventListener("click", () => switchUserProfileTab("preferences"));
 document.querySelector("#tabUserLogin")?.addEventListener("click", () => switchUserAuthTab("login"));
 document.querySelector("#tabUserRegister")?.addEventListener("click", () => switchUserAuthTab("register"));
-document.querySelector("#closeUserSuccessPopup")?.addEventListener("click", () => {
-  if (elements.userSuccessPopup) elements.userSuccessPopup.hidden = true;
-});
 
 document.querySelector("#userLoginForm")?.addEventListener("submit", async event => {
   event.preventDefault();
@@ -2814,15 +2853,9 @@ document.querySelector("#userProfileForm")?.addEventListener("submit", async eve
   const data = {
     name: formEl.elements.name.value.trim(),
     city: formEl.elements.city.value.trim(),
-    phone: formEl.elements.phone.value.trim(),
-    preferences: {
-      category_id: Number(formEl.elements.pref_category?.value || 0),
-      max_budget: formEl.elements.pref_budget?.value !== "" ? Number(formEl.elements.pref_budget.value) : -1,
-      min_rating: formEl.elements.pref_rating?.value !== "" ? Number(formEl.elements.pref_rating.value) : 0,
-      max_distance: formEl.elements.pref_distance?.value !== "" ? Number(formEl.elements.pref_distance.value) : -1
-    }
+    phone: formEl.elements.phone.value.trim()
   };
-  elements.userProfileMessage.textContent = "Saving…";
+  if (elements.userProfileMessage) elements.userProfileMessage.textContent = "Saving…";
   try {
     const response = await fetch(`${API_BASE}/api/users/me`, {
       method: "PATCH",
@@ -2836,14 +2869,44 @@ document.querySelector("#userProfileForm")?.addEventListener("submit", async eve
     if (!response.ok) throw new Error(payload.message || "Could not update profile.");
     currentUser = payload.user;
     updateUserUi();
-    elements.userProfileMessage.textContent = "✓ Profile & preferences saved.";
-    showToast("✓ Profile and travel preferences saved.");
-    window.clearTimeout(userProfileCloseTimer);
-    userProfileCloseTimer = window.setTimeout(() => {
-      if (elements.userDialog?.open) elements.userDialog.close();
-    }, 2000);
+    if (elements.userProfileMessage) elements.userProfileMessage.textContent = "Saved.";
+    showToast("Profile details saved.");
   } catch (error) {
-    elements.userProfileMessage.textContent = error.message;
+    if (elements.userProfileMessage) elements.userProfileMessage.textContent = error.message;
+  }
+});
+
+document.querySelector("#userPreferencesForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!userToken) return;
+  const formEl = event.currentTarget;
+  const prefsMsg = document.querySelector("#userPrefsMessage");
+  const data = {
+    preferences: {
+      category_id: Number(formEl.elements.pref_category?.value || 0),
+      max_budget: formEl.elements.pref_budget?.value !== "" ? Number(formEl.elements.pref_budget.value) : -1,
+      min_rating: formEl.elements.pref_rating?.value !== "" ? Number(formEl.elements.pref_rating.value) : 0,
+      max_distance: formEl.elements.pref_distance?.value !== "" ? Number(formEl.elements.pref_distance.value) : -1
+    }
+  };
+  if (prefsMsg) prefsMsg.textContent = "Saving…";
+  try {
+    const response = await fetch(`${API_BASE}/api/users/me`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${userToken}`
+      },
+      body: JSON.stringify(data)
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.message || "Could not save preferences.");
+    currentUser = payload.user;
+    updateUserUi();
+    if (prefsMsg) prefsMsg.textContent = "Preferences saved.";
+    showToast("Travel preferences saved.");
+  } catch (error) {
+    if (prefsMsg) prefsMsg.textContent = error.message;
   }
 });
 
@@ -2890,9 +2953,23 @@ document.querySelector("#userLogoutBtn")?.addEventListener("click", async () => 
 
 restoreUserSession();
 
-document.querySelector("#goTopBtn")?.addEventListener("click", () => {
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
+const goTopBtn = document.querySelector("#goTopBtn");
+function updateGoTopVisibility() {
+  if (!goTopBtn) return;
+  const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const ratio = maxScroll > 0 ? window.scrollY / maxScroll : 0;
+  const shouldShow = ratio >= 0.2;
+  goTopBtn.classList.toggle("is-visible", shouldShow);
+  goTopBtn.setAttribute("aria-hidden", String(!shouldShow));
+}
+if (goTopBtn) {
+  updateGoTopVisibility();
+  window.addEventListener("scroll", updateGoTopVisibility, { passive: true });
+  window.addEventListener("resize", updateGoTopVisibility, { passive: true });
+  goTopBtn.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+}
 
 async function openTrendingPlaces() {
   const dialog = document.querySelector("#trendingDialog");

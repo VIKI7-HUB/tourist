@@ -29,15 +29,25 @@ async function run() {
   assert.equal(heap.extractMax(), null);
   console.log('PASS heap build, extraction, and empty behavior');
 
-  assert.deepEqual(validateWeights(), { wRating: 0.4, wPopularity: 0.3, wPreference: 0.2, wDistance: 0.1, wCost: 0 });
+  assert.deepEqual(validateWeights(), {
+    wRelevance: 0.2,
+    wRating: 0.25,
+    wPopularity: 0.15,
+    wPreference: 0.15,
+    wDistance: 0.1,
+    wCost: 0.05,
+    wPersonalisation: 0.05,
+    wSeason: 0.05
+  });
   assert.throws(() => validateWeights({ wRating: -0.1 }), /non-negative/);
   assert.throws(() => validateWeights({ wRating: 'abc' }), /finite/);
   assert.throws(() => validateWeights({ wRating: 0.5, wPopularity: 0.5, wPreference: 0.5, wDistance: 0.5 }), /sum to 1.000/);
   console.log('PASS weight invariants and malformed-weight rejection');
 
-  const minimum = computeScore({ rating: 0, popularity: 0, distance_km: 500, entry_fee: 0, category_id: 1 }, 0, validateWeights());
-  const perfect = computeScore({ rating: 5, popularity: 100, distance_km: 0, entry_fee: 0, category_id: 1 }, 1, validateWeights());
-  const noPreference = computeScore({ rating: 5, popularity: 100, distance_km: 0, entry_fee: 0, category_id: 1 }, 0, validateWeights());
+  const legacyWeights = validateWeights({ wRating: 0.4, wPopularity: 0.3, wPreference: 0.2, wDistance: 0.1, wCost: 0 });
+  const minimum = computeScore({ rating: 0, popularity: 0, distance_km: 500, entry_fee: 0, category_id: 1 }, 0, legacyWeights, -1, { legacyMode: true });
+  const perfect = computeScore({ rating: 5, popularity: 100, distance_km: 0, entry_fee: 0, category_id: 1 }, 1, legacyWeights, -1, { legacyMode: true });
+  const noPreference = computeScore({ rating: 5, popularity: 100, distance_km: 0, entry_fee: 0, category_id: 1 }, 0, legacyWeights, -1, { legacyMode: true });
   assert.ok(Math.abs(minimum.composite_score - 1) < 1e-12);
   assert.ok(Math.abs(perfect.composite_score - 5) < 1e-12);
   assert.ok(Math.abs(noPreference.composite_score - 4.2) < 1e-12);
@@ -45,9 +55,9 @@ async function run() {
   console.log('PASS 1-5 score bounds (min=1, max=5), normalization, preferred category, and no-preference behavior');
 
   const costWeights = validateWeights({ wRating: 0, wPopularity: 0, wPreference: 0, wDistance: 0, wCost: 1 });
-  const costScore = computeScore({ rating: 4, popularity: 60, distance_km: 20, entry_fee: 50, category_id: 1 }, 0, costWeights, 100);
+  const costScore = computeScore({ rating: 4, popularity: 60, distance_km: 20, entry_fee: 50, category_id: 1 }, 0, costWeights, 100, { legacyMode: true });
   assert.equal(costScore.composite_score, 3);
-  assert.equal(computeScore({ rating: 4, popularity: 60, distance_km: 20, entry_fee: 0, category_id: 1 }, 0, costWeights, 0).composite_score, 5);
+  assert.equal(computeScore({ rating: 4, popularity: 60, distance_km: 20, entry_fee: 0, category_id: 1 }, 0, costWeights, 0, { legacyMode: true }).composite_score, 5);
   console.log('PASS cost-factor scoring (1-5 scale) with and without a budget limit');
 
   const ranked = rankPlaces(places, { keyword: 'hubballi', categoryId: 4, maxBudget: 20, maxDistance: -1, minRating: 4, topK: 5 });
@@ -96,11 +106,47 @@ async function run() {
   assert.deepEqual(offlineRes, { checked: false, breached: false, count: 0, offline: true });
   console.log('PASS admin scrypt hashing, strength rules, and HIBP k-anonymity range check');
 
+  const mockUsers = [];
   const mockDb = {
     getAllActivePlaces: async () => places.filter(place => place.status === 'ACTIVE'),
+    getAllPlaces: async () => places.slice(),
     getCategories: async () => [{ category_id: 3, category_name: 'Nature' }, { category_id: 4, category_name: 'Temple' }],
-    getActiveRankingWeights: async () => ({ wRating: 0.4, wPopularity: 0.3, wPreference: 0.2, wDistance: 0.1, wCost: 0 }),
-    getAuditLogs: async () => []
+    getActiveRankingWeights: async () => ({ wRelevance: 0.2, wRating: 0.25, wPopularity: 0.15, wPreference: 0.15, wDistance: 0.1, wCost: 0.05, wPersonalisation: 0.05, wSeason: 0.05 }),
+    getAuditLogs: async () => [],
+    getPlaceImages: async () => places.map(p => ({ place_id: p.place_id, place_name: p.place_name, city: p.city, image_url: p.image_url || null, image_source: 'Mock', verification_status: p.image_url ? 'VERIFIED' : 'MISSING_IMAGE' })),
+    updatePlace: async (id, updates) => {
+      const p = places.find(item => String(item.place_id) === String(id));
+      if (!p) return false;
+      Object.assign(p, updates);
+      return true;
+    },
+    getAllUsers: async () => mockUsers.slice(),
+    getUserByEmail: async email => mockUsers.find(u => u.email === String(email).toLowerCase()) || null,
+    getUserById: async id => mockUsers.find(u => String(u.user_id) === String(id)) || null,
+    createUser: async u => {
+      const created = { ...u, status: 'ACTIVE', favorites: [], preferences: { category_id: 0, max_budget: -1, min_rating: 0, max_distance: -1 }, recent_searches: [], created_at: new Date().toISOString() };
+      mockUsers.push(created);
+      return created;
+    },
+    updateUser: async (id, updates) => {
+      const u = mockUsers.find(item => String(item.user_id) === String(id));
+      if (!u) return null;
+      if (updates.name !== undefined) u.name = updates.name;
+      if (updates.city !== undefined) u.city = updates.city;
+      if (updates.phone !== undefined) u.phone = updates.phone;
+      if (updates.status !== undefined) u.status = updates.status;
+      if (updates.preferences) u.preferences = updates.preferences;
+      if (updates.recent_searches !== undefined) u.recent_searches = updates.recent_searches;
+      return u;
+    },
+    toggleUserFavorite: async (userId, placeId) => {
+      const u = mockUsers.find(item => String(item.user_id) === String(userId));
+      const idx = u.favorites.indexOf(String(placeId));
+      let favorited = false;
+      if (idx >= 0) { u.favorites.splice(idx, 1); favorited = false; }
+      else { u.favorites.push(String(placeId)); favorited = true; }
+      return { favorited, favorites: u.favorites.slice() };
+    }
   };
   const tempAdminStore = path.join(os.tmpdir(), `yatra_test_admin_${Date.now()}.json`);
   const mockHibpServerCheck = async (pw) => pw === 'Breached!9xQz#7Lm'

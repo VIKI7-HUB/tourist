@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — YATRA{% endblock %}
+{% block content %}
+<div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <span class="badge badge-success">🔒 Authenticated Admin: {{ admin_user }}</span>
+      <h1 style="margin:6px 0 0;">YATRA Core Engine Admin Dashboard</h1>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a class="btn btn-secondary" href="{{ url_for('portal.admin_export', fmt='csv') }}">Export CSV</a>
+      <a class="btn btn-secondary" href="{{ url_for('portal.admin_export', fmt='json') }}">Export JSON</a>
+      <a class="btn btn-danger" href="{{ url_for('portal.admin_logout') }}">Sign Out</a>
+    </div>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <div class="kpi-card"><span>Total Places</span><strong>{{ overview.get('total_places', 0) }}</strong></div>
+  <div class="kpi-card"><span>Active / Inactive</span><strong>{{ overview.get('active_places', 0) }} / {{ overview.get('inactive_places', 0) }}</strong></div>
+  <div class="kpi-card"><span>Users (Active)</span><strong>{{ overview.get('active_users', 0) }} / {{ overview.get('total_users', 0) }}</strong></div>
+  <div class="kpi-card"><span>Missing Images</span><strong>{{ overview.get('missing_images', 0) }}</strong></div>
+</div>
+
+<div class="tab-bar">
+  <button type="button" class="btn btn-secondary tab-btn active" data-admin-tab="places">Destinations CRUD</button>
+  <button type="button" class="btn btn-secondary tab-btn" data-admin-tab="weights">Ranking Weights</button>
+  <button type="button" class="btn btn-secondary tab-btn" data-admin-tab="security">Security &amp; Password</button>
+  <button type="button" class="btn btn-secondary tab-btn" data-admin-tab="logs">Audit Logs &amp; Users</button>
+</div>
+
+<section class="panel" data-admin-panel="places">
+  <h2 style="margin-top:0;">Add New Destination</h2>
+  <form method="post" action="{{ url_for('portal.admin_add_place') }}" class="form-grid" style="margin-bottom:24px;">
+    <div class="form-row">
+      <div><label>Place Name</label><input name="place_name" required placeholder="e.g. Abbey Falls" /></div>
+      <div><label>City</label><input name="city" required placeholder="e.g. Madikeri" /></div>
+      <div>
+        <label>Category</label>
+        <select name="category_id">
+          {% for c in categories %}
+            <option value="{{ c.category_id }}">{{ c.category_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div><label>Entry Fee (₹)</label><input name="entry_fee" type="number" min="0" value="0" /></div>
+      <div><label>Distance (km)</label><input name="distance_km" type="number" min="0" placeholder="Optional" /></div>
+      <div><label>Rating (1–5)</label><input name="rating" type="number" min="1" max="5" step="0.1" value="4.5" /></div>
+      <div><label>Popularity (0–100)</label><input name="popularity" type="number" min="0" max="100" value="80" /></div>
+    </div>
+    <div><label>Description</label><textarea name="description" rows="2" placeholder="Describe the destination..."></textarea></div>
+    <div><label>Verified Image URL (optional)</label><input name="image_url" type="url" placeholder="https://..." /></div>
+    <button class="btn btn-primary" type="submit">Save Destination →</button>
+  </form>
+
+  <h3>Destination Catalogue ({{ places|length }})</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>City</th><th>Category</th><th>Rating</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for p in places %}
+        <tr>
+          <td>#{{ p.place_id }}</td>
+          <td>{{ p.place_name }}</td>
+          <td>{{ p.city }}</td>
+          <td>{{ p.category_name }}</td>
+          <td>★ {{ '%.1f'|format(p.rating) }}</td>
+          <td><span class="badge {{ 'badge-success' if p.status == 'ACTIVE' else 'badge-danger' }}">{{ p.status }}</span></td>
+          <td style="display:flex;gap:6px;">
+            <form method="post" action="{{ url_for('portal.admin_toggle_place', place_id=p.place_id) }}" style="margin:0;">
+              <input type="hidden" name="next_status" value="{{ 'INACTIVE' if p.status == 'ACTIVE' else 'ACTIVE' }}" />
+              <button class="btn btn-secondary" style="padding:4px 8px;" type="submit">{{ 'Deactivate' if p.status == 'ACTIVE' else 'Activate' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('portal.admin_delete_place', place_id=p.place_id) }}" style="margin:0;" onsubmit="return confirm('Delete permanently?');">
+              <button class="btn btn-danger" style="padding:4px 8px;" type="submit">Delete</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel" data-admin-panel="weights" hidden>
+  <h2 style="margin-top:0;">Ranking Weights Calibrator (Sum = 1.00)</h2>
+  {% set w = overview.get('active_weights', {}) %}
+  <form method="post" action="{{ url_for('portal.admin_update_weights') }}" class="form-grid" style="max-width:520px;">
+    <div class="form-row">
+      <div><label>Rating Weight</label><input name="wRating" type="number" step="0.05" min="0" max="1" value="{{ w.get('wRating', 0.40) }}" /></div>
+      <div><label>Popularity Weight</label><input name="wPopularity" type="number" step="0.05" min="0" max="1" value="{{ w.get('wPopularity', 0.30) }}" /></div>
+    </div>
+    <div class="form-row">
+      <div><label>Category Preference</label><input name="wPreference" type="number" step="0.05" min="0" max="1" value="{{ w.get('wPreference', 0.20) }}" /></div>
+      <div><label>Distance Weight</label><input name="wDistance" type="number" step="0.05" min="0" max="1" value="{{ w.get('wDistance', 0.10) }}" /></div>
+    </div>
+    <div><label>Cost Weight</label><input name="wCost" type="number" step="0.05" min="0" max="1" value="{{ w.get('wCost', 0.00) }}" /></div>
+    <button class="btn btn-primary" type="submit">Apply Ranking Weights</button>
+  </form>
+</section>
+
+<section class="panel" data-admin-panel="security" hidden>
+  <div class="form-row">
+    <div>
+      <h2 style="margin-top:0;">Security Status</h2>
+      <div class="form-grid">
+        <div class="kpi-card"><span>Configuration</span><strong>{{ 'CONFIGURED (scrypt)' if security.get('configured') else 'INCOMPLETE' }}</strong></div>
+        <div class="kpi-card"><span>Strength / Breach</span><strong style="font-size:1.1rem;">{{ security.get('strength_status', 'UNKNOWN') }} / {{ security.get('breach_status', 'UNKNOWN') }}</strong></div>
+        <div class="kpi-card"><span>Failed Attempts</span><strong>{{ security.get('failed_attempts_total', 0) }}</strong></div>
+      </div>
+    </div>
+    <div>
+      <h2 style="margin-top:0;">Change Admin Password</h2>
+      <form method="post" action="{{ url_for('portal.admin_change_pw') }}" class="form-grid">
+        <div><label>Current Password</label><input name="current_password" type="password" required /></div>
+        <div><label>New Password (min 12 chars)</label><input name="new_password" type="password" required minlength="12" /></div>
+        <div><label>Confirm New Password</label><input name="confirm_password" type="password" required minlength="12" /></div>
+        <button class="btn btn-primary" type="submit">Update Password &amp; Rotate Session</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="panel" data-admin-panel="logs" hidden>
+  <h2 style="margin-top:0;">Immutable Audit Log</h2>
+  <div class="table-wrap" style="margin-bottom:20px;">
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Summary</th><th>Verdict</th></tr></thead>
+      <tbody>
+        {% for l in audit_logs %}
+        <tr>
+          <td>{{ l.timestamp[:19] if l.timestamp else '' }}</td>
+          <td>{{ l.actor }}</td>
+          <td>{{ l.action_type }}</td>
+          <td>{{ l.summary }}</td>
+          <td><span class="badge {{ 'badge-success' if l.verdict == 'SUCCESS' else 'badge-danger' }}">{{ l.verdict }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Registered Travelers ({{ users|length }})</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th>City</th><th>Status</th><th>Favorites</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td>{{ u.name }}</td>
+          <td>{{ u.email }}</td>
+          <td>{{ u.city }}</td>
+          <td><span class="badge {{ 'badge-success' if u.status == 'ACTIVE' else 'badge-danger' }}">{{ u.status }}</span></td>
+          <td>{{ u.favorites|length }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

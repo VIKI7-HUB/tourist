@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Sign In — YATRA{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:480px;margin:24px auto;">
+  <h1 style="margin-top:0;">Traveler Sign In</h1>
+  <p style="color:var(--text-secondary);">Sign in to access your saved favorites, preferences, and recent searches.</p>
+  <form method="post" class="form-grid">
+    <div>
+      <label for="userEmail">Email Address</label>
+      <input id="userEmail" name="email" type="email" required placeholder="you@example.com" />
+    </div>
+    <div>
+      <label for="userPassword">Password</label>
+      <div class="pw-wrap">
+        <input id="userPassword" name="password" type="password" required placeholder="Enter password" />
+        <button type="button" class="pw-toggle" data-toggle-pw="#userPassword">Show</button>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Sign In →</button>
+  </form>
+  <p style="margin-top:16px;color:var(--text-secondary);font-size:0.9rem;">
+    New to YATRA? <a href="{{ url_for('portal.user_register') }}">Create an account</a>
+  </p>
+</div>
+{% endblock %}

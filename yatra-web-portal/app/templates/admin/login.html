@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Admin Login — YATRA{% endblock %}
+{% block content %}
+<div class="panel" style="max-width:480px;margin:28px auto;">
+  <span class="badge badge-warning">ADMIN AUTHENTICATION</span>
+  <h1 style="margin:8px 0 4px;">Admin Sign In</h1>
+  <p style="color:var(--text-secondary);">Verified credentials are checked by the Core Engine microservice.</p>
+  <form method="post" class="form-grid">
+    <div>
+      <label for="adminUsername">SELECT ADMIN / TEAM MEMBER</label>
+      <select id="adminUsername" name="username" required>
+        {% for member in team_members %}
+          <option value="{{ member }}">{{ member }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="adminPassword">Admin Password</label>
+      <div class="pw-wrap">
+        <input id="adminPassword" name="password" type="password" required placeholder="Enter admin password" />
+        <button type="button" class="pw-toggle" data-toggle-pw="#adminPassword">Show</button>
+      </div>
+    </div>
+    <button type="submit" class="btn btn-primary">Verify &amp; Continue →</button>
+  </form>
+</div>
+{% endblock %}

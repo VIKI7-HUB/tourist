@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}My Dashboard — YATRA{% endblock %}
+{% block content %}
+<div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div>
+      <span class="badge badge-info">TRAVELER DASHBOARD</span>
+      <h1 style="margin:6px 0 0;">Welcome, {{ user.get('name', 'Traveler') }}</h1>
+    </div>
+    <div style="display:flex;gap:10px;">
+      <a class="btn btn-primary" href="{{ url_for('portal.index') }}">Search Places</a>
+      <a class="btn btn-secondary" href="{{ url_for('portal.user_logout') }}">Sign Out</a>
+    </div>
+  </div>
+</div>
+
+<div class="form-row">
+  <div class="panel">
+    <h2 style="margin-top:0;">Profile &amp; Saved Preferences</h2>
+    <form method="post" class="form-grid">
+      <div>
+        <label>Full Name</label>
+        <input name="name" value="{{ user.get('name', '') }}" required />
+      </div>
+      <div class="form-row">
+        <div>
+          <label>City</label>
+          <input name="city" value="{{ user.get('city', '') }}" />
+        </div>
+        <div>
+          <label>Phone</label>
+          <input name="phone" value="{{ user.get('phone', '') }}" />
+        </div>
+      </div>
+      {% set prefs = user.get('preferences', {}) %}
+      <div class="form-row">
+        <div>
+          <label>Preferred Category</label>
+          <select name="pref_category">
+            <option value="0">Any Category</option>
+            {% for c in categories %}
+              <option value="{{ c.category_id }}" {{ 'selected' if prefs.get('category_id') == c.category_id else '' }}>{{ c.category_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>Max Budget (₹)</label>
+          <input name="pref_budget" type="number" min="0" value="{{ prefs.get('max_budget')|int if prefs.get('max_budget', -1) >= 0 else '' }}" placeholder="Unlimited" />
+        </div>
+      </div>
+      <button class="btn btn-primary" type="submit">Save Profile &amp; Preferences</button>
+    </form>
+
+    {% if user.get('recent_searches') %}
+      <h3 style="margin-top:20px;">Recent Searches</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        {% for term in user.get('recent_searches', []) %}
+          <a class="badge badge-info" href="{{ url_for('portal.index', q=term) }}">🔍 {{ term }}</a>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="panel">
+    <h2 style="margin-top:0;">My Favorite Places ({{ fav_places|length }})</h2>
+    {% if fav_places %}
+      <div class="form-grid">
+        {% for p in fav_places %}
+          <div class="kpi-card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <strong>{{ p.place_name }}</strong>
+              <span style="text-transform:none;">📍 {{ p.city }} · ★ {{ '%.1f'|format(p.rating) }}</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <a class="btn btn-primary" style="padding:6px 10px;" href="{{ url_for('portal.place_detail', place_id=p.place_id) }}">View</a>
+              <form method="post" action="{{ url_for('portal.toggle_favorite', place_id=p.place_id) }}" style="margin:0;">
+                <button class="btn btn-danger" style="padding:6px 10px;" type="submit">Remove</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p style="color:var(--text-secondary);">No favorite destinations yet. Click ♡ on any destination card to save it here.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

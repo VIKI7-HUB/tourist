@@ -116,7 +116,7 @@ function normalizeTeamAdmins(listOrString, fallbackUsername = 'admin') {
   return byLower;
 }
 
-function createAdminStore({ storePath, envPassword, envUsername = 'admin', envUsernames = 'Vivek,Gouri,Shrilakshmi', resetFlag = false }) {
+function createAdminStore({ storePath, initialState = null, onSave = null, envPassword, envUsername = 'admin', envUsernames = 'Vivek,Gouri,Shrilakshmi', resetFlag = false }) {
   const allowedMap = normalizeTeamAdmins(envUsernames, envUsername);
   let state = {
     username: String(envUsername || 'admin').trim().toLowerCase(),
@@ -132,6 +132,11 @@ function createAdminStore({ storePath, envPassword, envUsername = 'admin', envUs
   };
 
   const save = () => {
+    if (typeof onSave === 'function') {
+      Promise.resolve(onSave({ ...state })).catch(err => console.warn('Could not persist admin security state to SQL:', err.message));
+      return;
+    }
+    if (!storePath) return;
     try {
       fs.writeFileSync(storePath, JSON.stringify(state, null, 2) + '\n', 'utf8');
     } catch (err) {
@@ -139,7 +144,9 @@ function createAdminStore({ storePath, envPassword, envUsername = 'admin', envUs
     }
   };
 
-  if (fs.existsSync(storePath) && !resetFlag) {
+  if (initialState && typeof initialState === 'object' && !resetFlag) {
+    state = { ...state, ...initialState, allowed_usernames: [...allowedMap.values()] };
+  } else if (storePath && fs.existsSync(storePath) && !resetFlag) {
     try {
       const parsed = JSON.parse(fs.readFileSync(storePath, 'utf8'));
       if (parsed && typeof parsed === 'object') {

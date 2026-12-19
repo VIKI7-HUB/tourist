@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const db = require('./backend_db_connection');
-const { CustomMaxHeap, rankPlaces, validateWeights, comparePlaces, matchesKeyword } = require('./engine2_core');
+const { CustomMaxHeap, rankPlaces, validateWeights, comparePlaces, matchesKeyword, DEFAULT_WEIGHTS, RankingCache } = require('./engine2_core');
+const rankingCache = new RankingCache();
 const { validateAdminPasswordStrength, checkBreachedPasswordHIBP, createAdminStore } = require('./admin_security');
 
 const PORT = Number.parseInt(process.env.PORT || '5000', 10);
@@ -20,53 +21,7 @@ const ADMIN_SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 const MAX_FAILED_ADMIN_ATTEMPTS = 5;
 const ADMIN_LOCKOUT_MS = 5 * 60 * 1000;
 
-// Persistent Places & Seed Loader
-const PLACES_STORE_PATH = path.join(__dirname, 'places_seed.json');
-const PLACE_IMAGES_PATH = path.join(__dirname, 'place_images.json');
-const ENGINE3_PLACE_IMAGES_PATH = path.join(__dirname, '..', 'engine3', 'place_images.json');
-let seedPlaces = [];
-try {
-  if (fs.existsSync(PLACES_STORE_PATH)) {
-    seedPlaces = JSON.parse(fs.readFileSync(PLACES_STORE_PATH, 'utf8'));
-  }
-} catch (err) {
-  console.warn('Could not load places_seed.json:', err.message);
-}
-
-let inMemoryPlaces = [...seedPlaces];
-
-function savePlacesStore() {
-  try {
-    fs.writeFileSync(PLACES_STORE_PATH, JSON.stringify(inMemoryPlaces, null, 2), 'utf8');
-  } catch (err) {
-    console.warn('Could not save places_seed.json:', err.message);
-  }
-}
-
-function loadPlaceImages() {
-  try {
-    if (fs.existsSync(PLACE_IMAGES_PATH)) {
-      const parsed = JSON.parse(fs.readFileSync(PLACE_IMAGES_PATH, 'utf8'));
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch (err) {
-    console.warn('Could not load place_images.json:', err.message);
-  }
-  return [];
-}
-
-function savePlaceImages(list) {
-  try {
-    const json = JSON.stringify(list, null, 2) + '\n';
-    fs.writeFileSync(PLACE_IMAGES_PATH, json, 'utf8');
-    if (fs.existsSync(path.dirname(ENGINE3_PLACE_IMAGES_PATH))) {
-      fs.writeFileSync(ENGINE3_PLACE_IMAGES_PATH, json, 'utf8');
-    }
-  } catch (err) {
-    console.warn('Could not save place_images.json:', err.message);
-  }
-}
-
+// SQL-only persistence: all places, images, users, favorites, weights, events, and admin state live in MySQL (tourist_db1).
 const activeAdminTokens = new Map();
 const failedAdminLogins = new Map();
 const adminAuditEvents = [];
@@ -83,22 +38,6 @@ function recordAudit(actionType, details = {}) {
     performed_at: new Date().toISOString()
   });
   if (adminAuditEvents.length > 250) adminAuditEvents.length = 250;
-}
-
-// Persistent User & Favorites Store (saved to users_store.json)
-const USERS_STORE_PATH = path.join(__dirname, 'users_store.json');
-let usersStore = { users: [] };
-try {
-  if (fs.existsSync(USERS_STORE_PATH)) {
-    const parsed = JSON.parse(fs.readFileSync(USERS_STORE_PATH, 'utf8'));
-    if (Array.isArray(parsed.users)) usersStore = parsed;
-  }
-} catch (err) {
-  console.warn('Could not load users_store.json:', err.message);
-}
-
-function saveUsersStore() {
-  fs.writeFileSync(USERS_STORE_PATH, JSON.stringify(usersStore, null, 2), 'utf8');
 }
 
 function hashPassword(password) {
@@ -118,13 +57,14 @@ function verifyPassword(password, stored) {
 
 const activeUserTokens = new Map();
 
-function getAuthenticatedUser(req) {
+async function getAuthenticatedUser(req, database = db) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   const userId = activeUserTokens.get(token);
   if (!userId) return null;
-  const user = usersStore.users.find(u => String(u.user_id) === String(userId)) || null;
+  if (!database.getUserById) return null;
+  const user = await database.getUserById(userId);
   if (!user || String(user.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return null;
   return user;
 }
@@ -197,7 +137,33 @@ function parseRankOptions(body, defaultWeights = null) {
   if (!Number.isInteger(topK) || topK < 1 || topK > 500) throw new Error('RULE VIOLATION: top_k must be an integer between 1 and 500.');
   if (!['score', 'rating', 'distance', 'fee', 'popularity'].includes(sortBy)) throw new Error('RULE VIOLATION: sort_by must be score, rating, distance, fee, or popularity.');
   const weights = validateWeights(body.weights || defaultWeights || {});
-  return { keyword: String(body.keyword || '').trim(), categoryId, maxBudget, maxDistance, minRating, topK, sortBy, weights };
+  const origin = body.origin && Number.isFinite(Number(body.origin.lat)) && Number.isFinite(Number(body.origin.lng))
+    ? { lat: Number(body.origin.lat), lng: Number(body.origin.lng), name: String(body.origin.name || 'Custom') }
+    : null;
+  const seasonMonth = body.season_month ?? body.seasonMonth ?? null;
+  const personalise = Boolean(body.personalise);
+  const applyMmr = body.apply_mmr !== undefined ? Boolean(body.apply_mmr) : true;
+  const mmrLambda = finiteNumber(body.mmr_lambda ?? body.mmrLambda, 'mmr_lambda', 0.8);
+  const distanceTauKm = finiteNumber(body.distance_tau_km ?? body.distanceTauKm, 'distance_tau_km', 150);
+  const bayesM = finiteNumber(body.bayes_m ?? body.bayesM, 'bayes_m', 50);
+  return {
+    keyword: String(body.keyword || '').trim(),
+    categoryId,
+    maxBudget,
+    maxDistance,
+    minRating,
+    topK,
+    sortBy,
+    weights,
+    origin,
+    seasonMonth,
+    personalise,
+    applyMmr,
+    mmrLambda,
+    distanceTauKm,
+    bayesM,
+    cache: rankingCache
+  };
 }
 
 function checkAdminAuth(req) {
@@ -215,7 +181,9 @@ function checkAdminAuth(req) {
 
 function makeServer(database = db, serverOptions = {}) {
   const adminStore = serverOptions.adminStore || createAdminStore({
-    storePath: serverOptions.adminStorePath || path.join(__dirname, 'admin_store.json'),
+    storePath: serverOptions.adminStorePath || null,
+    initialState: serverOptions.adminInitialState || null,
+    onSave: serverOptions.onAdminSave || (database.saveAdminSecurityState ? s => database.saveAdminSecurityState(s) : null),
     envPassword: serverOptions.adminPassword !== undefined ? serverOptions.adminPassword : ADMIN_PASSWORD,
     envUsername: serverOptions.adminUsername || ADMIN_USERNAME,
     envUsernames: serverOptions.adminUsernames || ADMIN_USERNAMES,
@@ -241,38 +209,35 @@ function makeServer(database = db, serverOptions = {}) {
       query = requestURL.searchParams;
     } catch { return sendJSON(res, 400, { error: 'Invalid request URL.' }); }
 
-    // Helper to retrieve places from DB or in-memory
+    // Helper to retrieve places strictly from MySQL
     async function getPlaces(activeOnly = true) {
-      try {
-        const places = activeOnly ? await database.getAllActivePlaces() : (database.getAllPlaces ? await database.getAllPlaces() : await database.getAllActivePlaces());
-        if (Array.isArray(places)) return places;
-      } catch (e) { /* fallback to in-memory when DB is offline */ }
-      return inMemoryPlaces.filter(p => !activeOnly || p.status === 'ACTIVE');
+      const places = activeOnly
+        ? await database.getAllActivePlaces()
+        : (database.getAllPlaces ? await database.getAllPlaces() : await database.getAllActivePlaces());
+      return Array.isArray(places) ? places : [];
     }
 
-    // Helper to retrieve categories
+    // Helper to retrieve categories strictly from MySQL
     async function getCategoriesList() {
-      try {
-        const categories = await database.getCategories();
-        if (Array.isArray(categories)) return categories;
-      } catch (e) { /* fallback to hardcoded categories when DB is offline */ }
-      return [
-        { category_id: 1, category_name: 'Beach' },
-        { category_id: 2, category_name: 'Historical' },
-        { category_id: 3, category_name: 'Nature' },
-        { category_id: 4, category_name: 'Temple' },
-        { category_id: 5, category_name: 'Wildlife' },
-        { category_id: 6, category_name: 'Hill Station' }
-      ];
+      const categories = await database.getCategories();
+      return Array.isArray(categories) ? categories : [];
     }
 
-    // Helper to retrieve weights
+    // Helper to retrieve cached weights
     async function getWeights() {
-      if (customWeightsOverride) return customWeightsOverride;
+      const cached = rankingCache.getWeights();
+      if (cached) return cached;
+      if (customWeightsOverride) {
+        rankingCache.setWeights(customWeightsOverride);
+        return customWeightsOverride;
+      }
       try {
-        return await database.getActiveRankingWeights();
+        const dbWeights = await database.getActiveRankingWeights();
+        rankingCache.setWeights(dbWeights);
+        return dbWeights;
       } catch (e) {
-        return { wRating: 0.40, wPopularity: 0.30, wPreference: 0.20, wDistance: 0.10, wCost: 0.00 };
+        rankingCache.setWeights(DEFAULT_WEIGHTS);
+        return { ...DEFAULT_WEIGHTS };
       }
     }
 
@@ -331,6 +296,11 @@ function makeServer(database = db, serverOptions = {}) {
         return sendJSON(res, 200, { count: filtered.length, places: filtered });
       }
 
+      if (req.method === 'GET' && pathname === '/api/places/images') {
+        const images = database.getPlaceImages ? await database.getPlaceImages() : [];
+        return sendJSON(res, 200, { count: images.length, images });
+      }
+
       if (req.method === 'GET' && pathname === '/api/places/autocomplete') {
         const term = String(query.get('q') || '').trim();
         if (!term) return sendJSON(res, 200, { suggestions: [] });
@@ -346,32 +316,61 @@ function makeServer(database = db, serverOptions = {}) {
         const body = await parseBody(req);
         const databaseWeights = await getWeights();
         const options = parseRankOptions(body, databaseWeights);
-        let places;
-        try {
-          if (database.getFilteredPlaces) {
-            places = await database.getFilteredPlaces({
-              maxBudget: options.maxBudget,
-              maxDistance: options.maxDistance,
-              minRating: options.minRating
-            });
-          } else {
-            places = await getPlaces(true);
-          }
-        } catch (e) {
-          places = inMemoryPlaces.filter(p => p.status === 'ACTIVE');
+        const authUser = await getAuthenticatedUser(req, database);
+        if (options.personalise && authUser) {
+          const clickCounts = database.getUserClickCounts ? await database.getUserClickCounts(authUser.user_id) : {};
+          options.userContext = {
+            optIn: true,
+            favoriteIds: Array.isArray(authUser.favorites) ? authUser.favorites : [],
+            clickCounts
+          };
+        } else {
+          options.userContext = null;
         }
+        const places = database.getFilteredPlaces
+          ? await database.getFilteredPlaces({
+            maxBudget: options.maxBudget,
+            maxDistance: options.maxDistance,
+            minRating: options.minRating
+          })
+          : await getPlaces(true);
         const ranked = rankPlaces(places, options);
         return sendJSON(res, 200, {
           metadata: {
-            algorithm: options.sortBy === 'score' ? 'CustomMaxHeap (hand-built binary max-heap)' : `Deterministic sort by ${options.sortBy}`,
+            algorithm: options.sortBy === 'score' ? 'CustomMaxHeap + MMR (v2 8-factor)' : `Deterministic sort by ${options.sortBy}`,
+            ranking_version: 'v2',
             candidate_pool_size: ranked.candidates.length,
             top_k_requested: options.topK,
             returned_count: ranked.results.length,
             execution_time_ms: Number(ranked.elapsedMs.toFixed(3)),
+            mmr_applied: ranked.mmrApplied,
+            mmr_lambda: ranked.mmrLambda,
+            personalisation_active: Boolean(options.userContext && options.userContext.optIn),
             weights_applied: ranked.weights
           },
           results: ranked.results
         });
+      }
+
+      // Interaction Event Logging (impressions, clicks, favorites) — SQL-only
+      if (req.method === 'POST' && pathname === '/api/events') {
+        const body = await parseBody(req);
+        const authUser = await getAuthenticatedUser(req, database);
+        const eventType = String(body.event_type || '').toLowerCase();
+        const placeId = String(body.place_id || '').trim();
+        if (!['impression', 'click', 'favorite'].includes(eventType) || !placeId) {
+          return sendJSON(res, 400, { error: 'Invalid event payload. event_type must be impression, click, or favorite and place_id is required.' });
+        }
+        const payload = {
+          event_type: eventType,
+          place_id: placeId,
+          user_id: authUser ? authUser.user_id : (body.user_id || null),
+          query: String(body.query || '').trim().slice(0, 120),
+          rank_position: Number.isFinite(Number(body.rank_position)) ? Number(body.rank_position) : null,
+          score: Number.isFinite(Number(body.score)) ? Number(body.score) : null
+        };
+        const saved = database.recordEvent ? await database.recordEvent(payload) : payload;
+        return sendJSON(res, 201, { success: true, event: saved });
       }
 
       if (req.method === 'GET' && pathname === '/api/audit-logs') {
@@ -579,26 +578,18 @@ function makeServer(database = db, serverOptions = {}) {
         if (password !== confirmPassword) {
           return sendJSON(res, 400, { message: 'Password and confirm password do not match.' });
         }
-        if (usersStore.users.some(u => u.email === email)) {
+        if (await database.getUserByEmail(email)) {
           return sendJSON(res, 409, { message: 'An account with this email already exists. Please sign in.' });
         }
 
-        const newUser = {
+        const newUser = await database.createUser({
           user_id: `usr_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
           name,
           email,
           city,
           phone,
-          status: 'ACTIVE',
-          password_hash: hashPassword(password),
-          created_at: new Date().toISOString(),
-          last_login_at: new Date().toISOString(),
-          favorites: [],
-          preferences: { category_id: 0, max_budget: -1, min_rating: 0, max_distance: -1 },
-          recent_searches: []
-        };
-        usersStore.users.push(newUser);
-        saveUsersStore();
+          password_hash: hashPassword(password)
+        });
 
         const token = `yatra_usr_${crypto.randomBytes(16).toString('hex')}`;
         activeUserTokens.set(token, newUser.user_id);
@@ -609,18 +600,17 @@ function makeServer(database = db, serverOptions = {}) {
         const body = await parseBody(req);
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
-        const user = usersStore.users.find(u => u.email === email);
+        const user = await database.getUserByEmail(email);
         if (!user || !verifyPassword(password, user.password_hash)) {
           return sendJSON(res, 401, { message: 'Invalid email or password.' });
         }
         if (String(user.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
           return sendJSON(res, 403, { message: 'This account has been deactivated by an administrator.' });
         }
-        user.last_login_at = new Date().toISOString();
-        saveUsersStore();
+        const updated = await database.updateUser(user.user_id, { last_login_at: true });
         const token = `yatra_usr_${crypto.randomBytes(16).toString('hex')}`;
-        activeUserTokens.set(token, user.user_id);
-        return sendJSON(res, 200, { user: publicUser(user), token, message: 'Signed in successfully.' });
+        activeUserTokens.set(token, updated.user_id);
+        return sendJSON(res, 200, { user: publicUser(updated), token, message: 'Signed in successfully.' });
       }
 
       if (req.method === 'POST' && pathname === '/api/users/logout') {
@@ -632,18 +622,19 @@ function makeServer(database = db, serverOptions = {}) {
       }
 
       if (req.method === 'GET' && pathname === '/api/users/me') {
-        const user = getAuthenticatedUser(req);
+        const user = await getAuthenticatedUser(req, database);
         if (!user) return sendJSON(res, 401, { message: 'Please sign in first.' });
         return sendJSON(res, 200, { user: publicUser(user) });
       }
 
       if (req.method === 'PATCH' && pathname === '/api/users/me') {
-        const user = getAuthenticatedUser(req);
+        const user = await getAuthenticatedUser(req, database);
         if (!user) return sendJSON(res, 401, { message: 'Please sign in first.' });
         const body = await parseBody(req);
-        if (body.name !== undefined && String(body.name).trim()) user.name = String(body.name).trim();
-        if (body.city !== undefined) user.city = String(body.city).trim();
-        if (body.phone !== undefined) user.phone = String(body.phone).trim();
+        const updates = {};
+        if (body.name !== undefined && String(body.name).trim()) updates.name = String(body.name).trim();
+        if (body.city !== undefined) updates.city = String(body.city).trim();
+        if (body.phone !== undefined) updates.phone = String(body.phone).trim();
         if (body.preferences && typeof body.preferences === 'object') {
           const cur = user.preferences || { category_id: 0, max_budget: -1, min_rating: 0, max_distance: -1 };
           const catId = finiteNumber(body.preferences.category_id, 'category_id', cur.category_id);
@@ -653,46 +644,36 @@ function makeServer(database = db, serverOptions = {}) {
           if (catId < 0 || maxBud < -1 || maxDist < -1 || minRat < 0 || minRat > 5) {
             return sendJSON(res, 400, { message: 'Invalid travel preference values.' });
           }
-          user.preferences = { category_id: catId, max_budget: maxBud, min_rating: minRat, max_distance: maxDist };
+          updates.preferences = { category_id: catId, max_budget: maxBud, min_rating: minRat, max_distance: maxDist };
         }
         if (body.recent_search !== undefined) {
           const term = String(body.recent_search || '').trim();
           if (term) {
             const list = Array.isArray(user.recent_searches) ? user.recent_searches : [];
-            user.recent_searches = [term, ...list.filter(s => s.toLowerCase() !== term.toLowerCase())].slice(0, 6);
+            updates.recent_searches = [term, ...list.filter(s => s.toLowerCase() !== term.toLowerCase())].slice(0, 6);
           }
         }
-        saveUsersStore();
-        return sendJSON(res, 200, { user: publicUser(user), message: 'Profile and preferences saved.' });
+        const updated = await database.updateUser(user.user_id, updates);
+        return sendJSON(res, 200, { user: publicUser(updated), message: 'Profile and preferences saved.' });
       }
 
       if (req.method === 'POST' && pathname === '/api/users/favorites/toggle') {
-        const user = getAuthenticatedUser(req);
+        const user = await getAuthenticatedUser(req, database);
         if (!user) return sendJSON(res, 401, { message: 'Please sign in to save favorite places.' });
         const body = await parseBody(req);
         const placeId = String(body.place_id || '').trim();
         if (!placeId) return sendJSON(res, 400, { message: 'place_id is required.' });
-
-        if (!Array.isArray(user.favorites)) user.favorites = [];
-        const existingIndex = user.favorites.findIndex(id => String(id) === placeId);
-        let favorited = false;
-        if (existingIndex >= 0) {
-          user.favorites.splice(existingIndex, 1);
-          favorited = false;
-        } else {
-          user.favorites.push(placeId);
-          favorited = true;
-        }
-        saveUsersStore();
-        return sendJSON(res, 200, { favorited, favorites: user.favorites });
+        const result = await database.toggleUserFavorite(user.user_id, placeId);
+        return sendJSON(res, 200, result);
       }
 
-      // Admin Dashboard Overview Stats
+      // Admin Dashboard Overview Stats (SQL-only)
       if (req.method === 'GET' && pathname === '/api/admin/overview') {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
         const places = await getPlaces(false);
         const categories = await getCategoriesList();
-        const images = loadPlaceImages();
+        const images = database.getPlaceImages ? await database.getPlaceImages() : [];
+        const allUsers = database.getAllUsers ? await database.getAllUsers() : [];
         const imageMap = new Map(images.map(i => [String(i.place_id), i]));
         let dbStatus = 'DISCONNECTED';
         try { if (await database.testConnection?.()) dbStatus = 'CONNECTED'; } catch { dbStatus = 'DISCONNECTED'; }
@@ -706,44 +687,38 @@ function makeServer(database = db, serverOptions = {}) {
           if (!url) missingImages++;
           else if (imgRec && imgRec.verification_status !== 'VERIFIED') unverifiedImages++;
         }
-        const activeUsers = usersStore.users.filter(u => String(u.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length;
+        const activeUsers = allUsers.filter(u => String(u.status || 'ACTIVE').toUpperCase() === 'ACTIVE').length;
         return sendJSON(res, 200, {
           total_places: places.length,
           active_places: activeCount,
           inactive_places: inactiveCount,
           total_categories: categories.length,
-          total_users: usersStore.users.length,
+          total_users: allUsers.length,
           active_users: activeUsers,
           missing_images: missingImages,
           unverified_images: unverifiedImages,
           database: dbStatus,
-          data_source: dbStatus === 'CONNECTED' ? 'MySQL / Engine 1' : 'In-Memory JSON Fallback',
+          data_source: 'MySQL / Engine 1 (SQL-only)',
           active_weights: await getWeights(),
           recent_places: places.slice(0, 5).map(p => ({ place_id: p.place_id, place_name: p.place_name, city: p.city, status: p.status })),
           recent_logs: adminAuditEvents.slice(0, 8)
         });
       }
 
-      // Admin Image Management
+      // Admin Image Management (SQL-only)
       if (req.method === 'GET' && pathname === '/api/admin/images') {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
-        const places = await getPlaces(false);
-        const images = loadPlaceImages();
-        const byId = new Map(images.map(i => [String(i.place_id), i]));
-        const records = places.map(p => {
-          const img = byId.get(String(p.place_id));
-          const url = p.image_url || img?.image_url || null;
-          return {
-            place_id: p.place_id,
-            place_name: p.place_name,
-            city: p.city,
-            district: img?.district || p.city,
-            image_url: url,
-            image_source: img?.image_source || (url ? 'Admin Assigned' : null),
-            source_page: img?.source_page || url || null,
-            verification_status: url ? (img?.verification_status || 'VERIFIED') : 'MISSING_IMAGE'
-          };
-        });
+        const images = await database.getPlaceImages();
+        const records = images.map(img => ({
+          place_id: img.place_id,
+          place_name: img.place_name,
+          city: img.city,
+          district: img.city,
+          image_url: img.image_url || null,
+          image_source: img.image_source || (img.image_url ? 'Admin Assigned' : null),
+          source_page: img.image_url || null,
+          verification_status: img.image_url ? (img.verification_status || 'VERIFIED') : 'MISSING_IMAGE'
+        }));
         return sendJSON(res, 200, { count: records.length, images: records });
       }
 
@@ -757,32 +732,24 @@ function makeServer(database = db, serverOptions = {}) {
           return sendJSON(res, 400, { error: 'image_url must be a valid http/https URL.' });
         }
         const status = body.verification_status === 'VERIFIED' && rawUrl ? 'VERIFIED' : (rawUrl ? 'NEEDS_MANUAL_VERIFICATION' : 'MISSING_IMAGE');
-        const found = inMemoryPlaces.find(p => String(p.place_id) === String(placeId));
-        if (found) {
-          found.image_url = rawUrl || null;
-          savePlacesStore();
-        }
-        const list = loadPlaceImages();
-        let entry = list.find(i => String(i.place_id) === String(placeId));
-        if (!entry && found) {
-          entry = { place_id: found.place_id, place_name: found.place_name, city: found.city, district: found.city, state: found.state || 'Karnataka' };
-          list.push(entry);
-        }
-        if (!entry) return sendJSON(res, 404, { error: `Place ${placeId} not found.` });
-        entry.image_url = rawUrl || null;
-        entry.image_source = String(body.image_source || (rawUrl ? 'Admin Verified URL' : '')).trim() || null;
-        entry.source_page = String(body.source_page || rawUrl || '').trim() || null;
-        entry.verification_status = status;
-        savePlaceImages(list);
-        recordAudit('IMAGE_UPDATED', { place_id: placeId, target_name: entry.place_name, summary: `Updated image for ${entry.place_name} (${status})` });
-        return sendJSON(res, 200, { success: true, image: entry, message: 'Destination image updated.' });
+        const source = String(body.image_source || (rawUrl ? 'Admin Verified URL' : '')).trim() || null;
+        const ok = await database.updatePlace(placeId, {
+          image_url: rawUrl || null,
+          image_source: source,
+          image_verification_status: status
+        });
+        if (!ok) return sendJSON(res, 404, { error: `Place ${placeId} not found.` });
+        rankingCache.invalidateData();
+        recordAudit('IMAGE_UPDATED', { place_id: placeId, summary: `Updated image for place #${placeId} (${status})` });
+        return sendJSON(res, 200, { success: true, image: { place_id: Number(placeId), image_url: rawUrl || null, image_source: source, verification_status: status }, message: 'Destination image updated.' });
       }
 
-      // Admin User Management (never exposes passwords or tokens)
+      // Admin User Management (SQL-only, never exposes passwords or tokens)
       if (req.method === 'GET' && pathname === '/api/admin/users') {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
         const term = String(query.get('q') || '').trim().toLowerCase();
-        const filtered = usersStore.users
+        const allUsers = await database.getAllUsers();
+        const filtered = allUsers
           .filter(u => !term || u.name.toLowerCase().includes(term) || u.email.toLowerCase().includes(term))
           .map(u => ({
             user_id: u.user_id,
@@ -803,27 +770,26 @@ function makeServer(database = db, serverOptions = {}) {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
         const userId = adminUserMatch[1];
         const body = await parseBody(req);
-        const user = usersStore.users.find(u => String(u.user_id) === String(userId));
+        const user = await database.getUserById(userId);
         if (!user) return sendJSON(res, 404, { error: 'User not found.' });
         const nextStatus = String(body.status || '').toUpperCase();
         if (!['ACTIVE', 'INACTIVE'].includes(nextStatus)) {
           return sendJSON(res, 400, { error: 'status must be ACTIVE or INACTIVE.' });
         }
-        user.status = nextStatus;
+        const updated = await database.updateUser(userId, { status: nextStatus });
         if (nextStatus === 'INACTIVE') {
           for (const [tok, uid] of activeUserTokens.entries()) {
-            if (String(uid) === String(user.user_id)) activeUserTokens.delete(tok);
+            if (String(uid) === String(userId)) activeUserTokens.delete(tok);
           }
         }
-        saveUsersStore();
         recordAudit('USER_STATUS_CHANGED', { target_name: user.email, summary: `Set user ${user.email} status to ${nextStatus}` });
-        return sendJSON(res, 200, { success: true, user: publicUser(user), message: `Account ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.` });
+        return sendJSON(res, 200, { success: true, user: publicUser(updated), message: `Account ${nextStatus === 'ACTIVE' ? 'activated' : 'deactivated'}.` });
       }
 
       // Admin Ranking Configuration
       if (req.method === 'GET' && pathname === '/api/admin/weights') {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
-        return sendJSON(res, 200, { weights: await getWeights() });
+        return sendJSON(res, 200, { weights: await getWeights(), defaults: DEFAULT_WEIGHTS });
       }
 
       if (req.method === 'PATCH' && pathname === '/api/admin/weights') {
@@ -831,13 +797,28 @@ function makeServer(database = db, serverOptions = {}) {
         const body = await parseBody(req);
         const nextWeights = validateWeights(body.weights || body);
         customWeightsOverride = nextWeights;
+        rankingCache.invalidateWeights();
+        rankingCache.setWeights(nextWeights);
         try {
           if (database.updateRankingWeights) await database.updateRankingWeights(nextWeights);
         } catch (err) { /* keep in-memory override when MySQL is offline */ }
         recordAudit('RANKING_WEIGHTS_UPDATED', {
-          summary: `Weights updated (R:${nextWeights.wRating}, P:${nextWeights.wPopularity}, Pref:${nextWeights.wPreference}, D:${nextWeights.wDistance}, C:${nextWeights.wCost})`
+          summary: `Weights updated (Rel:${nextWeights.wRelevance}, R:${nextWeights.wRating}, P:${nextWeights.wPopularity}, Cat:${nextWeights.wPreference}, D:${nextWeights.wDistance}, B:${nextWeights.wCost}, Pers:${nextWeights.wPersonalisation}, S:${nextWeights.wSeason})`
         });
         return sendJSON(res, 200, { success: true, weights: nextWeights, message: 'Ranking weights updated.' });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/admin/weights/reset') {
+        if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
+        const nextWeights = { ...DEFAULT_WEIGHTS };
+        customWeightsOverride = nextWeights;
+        rankingCache.invalidateWeights();
+        rankingCache.setWeights(nextWeights);
+        try {
+          if (database.updateRankingWeights) await database.updateRankingWeights(nextWeights);
+        } catch (err) { /* keep in-memory override when MySQL is offline */ }
+        recordAudit('RANKING_WEIGHTS_RESET', { summary: 'Weights reset to v2 default profile.' });
+        return sendJSON(res, 200, { success: true, weights: nextWeights, message: 'Ranking weights reset to defaults.' });
       }
 
       // Admin Data Export (CSV / JSON)
@@ -879,7 +860,6 @@ function makeServer(database = db, serverOptions = {}) {
         const city = String(body.city || '').trim();
         if (!placeName || !city) return sendJSON(res, 400, { error: 'place_name and city are required.' });
 
-        const newId = inMemoryPlaces.length ? Math.max(...inMemoryPlaces.map(p => Number(p.place_id) || 0)) + 1 : 1;
         const catMap = { beach: 1, historical: 2, architecture: 2, heritage: 2, nature: 3, waterfall: 3, lake: 3, temple: 4, wildlife: 5, adventure: 5, 'hill station': 6, hill: 6 };
         const rawCatName = body.categories ? (Array.isArray(body.categories) ? body.categories[0] : String(body.categories).split(',')[0].trim()) : (body.category_name || 'Nature');
         const matchedCatId = Number(body.category_id) || catMap[rawCatName.toLowerCase()] || 3;
@@ -895,8 +875,10 @@ function makeServer(database = db, serverOptions = {}) {
         const imageUrlRaw = String(body.image_url || '').trim();
         const safeImageUrl = /^https?:\/\/.+$/i.test(imageUrlRaw) ? imageUrlRaw : null;
 
+        const parsedTags = Array.isArray(body.tags)
+          ? body.tags.map(t => String(t).trim().toLowerCase()).filter(Boolean)
+          : String(body.tags || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
         const newPlace = {
-          place_id: newId,
           place_name: placeName,
           city,
           state: String(body.state || 'Karnataka'),
@@ -905,24 +887,23 @@ function makeServer(database = db, serverOptions = {}) {
           entry_fee: entryFee,
           distance_km: distanceKm,
           rating,
+          review_count: Math.max(0, finiteNumber(body.review_count, 'review_count', 0)),
           popularity,
+          lat: body.lat !== undefined && body.lat !== '' ? finiteNumber(body.lat, 'lat', null) : null,
+          lng: body.lng !== undefined && body.lng !== '' ? finiteNumber(body.lng, 'lng', null) : null,
+          tags: parsedTags,
           description: String(body.description || `${placeName} in ${city}`),
-          best_time_to_visit: String(body.best_time_to_visit || 'October to March'),
+          best_time_to_visit: String(body.best_time_to_visit || body.best_season || 'October to March'),
+          best_season: String(body.best_season || body.best_time_to_visit || 'October to March'),
+          visit_duration_hours: Math.max(0.5, finiteNumber(body.visit_duration_hours, 'visit_duration_hours', 2.0)),
           status: 'ACTIVE',
-          ...(safeImageUrl ? { image_url: safeImageUrl } : {})
+          image_url: safeImageUrl
         };
 
-        // Attempt DB insert if MySQL is connected
-        try {
-          if (database.addPlace) await database.addPlace(newPlace);
-        } catch (err) {
-          console.warn('DB insert skipped (saved to backend JSON store):', err.message);
-        }
-
-        inMemoryPlaces.unshift(newPlace);
-        savePlacesStore();
-        recordAudit('PLACE_CREATED', { place_id: newPlace.place_id, target_name: newPlace.place_name, summary: `Added "${newPlace.place_name}" (${newPlace.city})` });
-        return sendJSON(res, 201, { success: true, message: 'Place added and stored in backend.', place: newPlace });
+        const created = await database.addPlace(newPlace);
+        rankingCache.invalidateData();
+        recordAudit('PLACE_CREATED', { place_id: created.place_id, target_name: created.place_name, summary: `Added "${created.place_name}" (${created.city})` });
+        return sendJSON(res, 201, { success: true, message: 'Place added and stored in MySQL.', place: created });
       }
 
       // Admin Update Place (PATCH)
@@ -966,52 +947,33 @@ function makeServer(database = db, serverOptions = {}) {
           sanitizedUpdates.status = nextStatus;
         }
 
-        // Update in-memory and persist to backend store
-        const found = inMemoryPlaces.find(p => String(p.place_id) === String(placeId));
-        let dbUpdated = false;
-        try {
-          if (database.updatePlace) dbUpdated = await database.updatePlace(placeId, sanitizedUpdates);
-        } catch (err) {
-          console.warn('DB update skipped (saved to backend JSON store):', err.message);
-        }
-
-        if (!found && !dbUpdated) {
+        const dbUpdated = await database.updatePlace(placeId, sanitizedUpdates);
+        if (!dbUpdated) {
           return sendJSON(res, 404, { error: `Place ${placeId} not found.` });
         }
-        if (found) {
-          Object.assign(found, sanitizedUpdates);
-          savePlacesStore();
-        }
-        recordAudit('PLACE_UPDATED', { place_id: placeId, target_name: found?.place_name || String(placeId), summary: `Updated place #${placeId} (${Object.keys(sanitizedUpdates).join(', ')})` });
+        rankingCache.invalidateData();
+        recordAudit('PLACE_UPDATED', { place_id: placeId, target_name: String(placeId), summary: `Updated place #${placeId} (${Object.keys(sanitizedUpdates).join(', ')})` });
 
-        return sendJSON(res, 200, { success: true, message: 'Place updated and stored in backend.', place: found || { place_id: placeId, ...sanitizedUpdates } });
+        return sendJSON(res, 200, { success: true, message: 'Place updated and stored in MySQL.', place: { place_id: Number(placeId), ...sanitizedUpdates } });
       }
 
-      // Admin Delete / Deactivate Place
+      // Admin Delete / Deactivate Place (SQL-only)
       if (req.method === 'DELETE' && patchMatch) {
         if (!checkAdminAuth(req)) return sendJSON(res, 401, { error: 'Unauthorized. Admin token required.' });
         const placeId = patchMatch[1];
         const hardDelete = query.get('hard') === 'true';
 
-        const foundIdx = inMemoryPlaces.findIndex(p => String(p.place_id) === String(placeId));
-        const found = foundIdx >= 0 ? inMemoryPlaces[foundIdx] : null;
-        let dbUpdated = false;
-        try {
-          if (hardDelete && database.deletePlace) dbUpdated = await database.deletePlace(placeId);
-          else if (database.updatePlace) dbUpdated = await database.updatePlace(placeId, { status: 'INACTIVE' });
-        } catch (err) { /* ignore */ }
+        const dbUpdated = hardDelete
+          ? await database.deletePlace(placeId)
+          : await database.updatePlace(placeId, { status: 'INACTIVE' });
 
-        if (!found && !dbUpdated) {
+        if (!dbUpdated) {
           return sendJSON(res, 404, { error: `Place ${placeId} not found.` });
         }
-        if (found) {
-          if (hardDelete) inMemoryPlaces.splice(foundIdx, 1);
-          else found.status = 'INACTIVE';
-          savePlacesStore();
-        }
-        recordAudit(hardDelete ? 'PLACE_DELETED' : 'PLACE_DEACTIVATED', { place_id: placeId, target_name: found?.place_name || String(placeId), summary: `${hardDelete ? 'Permanently deleted' : 'Deactivated'} "${found?.place_name || placeId}"` });
+        rankingCache.invalidateData();
+        recordAudit(hardDelete ? 'PLACE_DELETED' : 'PLACE_DEACTIVATED', { place_id: placeId, target_name: String(placeId), summary: `${hardDelete ? 'Permanently deleted' : 'Deactivated'} place #${placeId}` });
 
-        return sendJSON(res, 200, { success: true, message: hardDelete ? 'Place permanently deleted.' : 'Place deactivated and stored in backend.' });
+        return sendJSON(res, 200, { success: true, message: hardDelete ? 'Place permanently deleted from MySQL.' : 'Place deactivated in MySQL.' });
       }
 
       return sendJSON(res, 404, { error: `Endpoint not found: ${req.method} ${pathname}` });
@@ -1024,25 +986,32 @@ function makeServer(database = db, serverOptions = {}) {
 }
 
 if (require.main === module) {
-  const server = makeServer();
-  server.listen(PORT, async () => {
-    console.log(`API Server listening at http://localhost:${PORT}`);
-    console.log('Admin routes available: POST /auth/login');
+  (async () => {
     try {
       await db.testConnection();
-      console.log(`Connected to MySQL database "${process.env.DB_NAME || 'tourist_db1'}".`);
-    } catch (error) {
-      console.log('MySQL offline or not reachable. Seamless in-memory catalogue active with 34 places.');
+    } catch (err) {
+      console.error(`FATAL: MySQL database "${process.env.DB_NAME || 'tourist_db1'}" is required (SQL-only mode). Connection failed:`, err.message);
+      process.exit(1);
     }
-  });
-  const shutdown = async () => {
-    server.close(async () => {
-      try { await db.pool.end(); } catch (e) {}
-      process.exit(0);
+    const adminInitialState = await db.getAdminSecurityState();
+    const server = makeServer(db, {
+      adminInitialState,
+      onAdminSave: state => db.saveAdminSecurityState(state)
     });
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+    server.listen(PORT, () => {
+      console.log(`API Server listening at http://localhost:${PORT}`);
+      console.log(`SQL-only mode ACTIVE — connected to MySQL "${process.env.DB_NAME || 'tourist_db1'}".`);
+      console.log('Admin routes available: POST /auth/login');
+    });
+    const shutdown = async () => {
+      server.close(async () => {
+        try { await db.pool.end(); } catch (e) {}
+        process.exit(0);
+      });
+    };
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+  })();
 }
 
 module.exports = { makeServer, parseRankOptions };

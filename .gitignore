@@ -1,0 +1,34 @@
+# Dependencies & Virtual Environments
+node_modules/
+.venv/
+venv/
+env/
+
+# Python Caches & Tests
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment Variables & Secrets (NEVER commit)
+.env
+.env.local
+.env.*.local
+engine2/.env
+
+# Local Runtime / Backup Data Stores
+*_store.json
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & Archives
+*.log
+*.zip
+*.tmp
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
