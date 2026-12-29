@@ -78,8 +78,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   left: 0;
   right: 0;
   z-index: 20;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0.6) 0%, transparent 100%);
+  border-bottom: none;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }
 
 .brand-light { color: #ffffff; }
@@ -1440,22 +1442,165 @@ h2 {
 
 .toast {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 1000;
-  padding: 12px 20px;
-  border-radius: var(--radius-sm);
+  top: 50%;
+  left: 50%;
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(320px, calc(100vw - 32px));
+  max-width: min(440px, calc(100vw - 32px));
+  padding: 15px 20px;
+  border-radius: 14px;
   background: #0f172a;
   color: #ffffff;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 22px 55px rgba(15, 23, 42, 0.38);
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
   opacity: 0;
-  transform: translateY(10px);
-  transition: all 0.25s ease;
+  transform: translate(-50%, -50%) scale(0.95);
+  transition: opacity 0.26s ease, transform 0.26s ease;
   pointer-events: none;
 }
 
-.toast.show { opacity: 1; transform: translateY(0); }
+.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+.toast-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  flex-shrink: 0;
+  background: #22c55e;
+  color: #052e16;
+}
+.toast--success {
+  background: #0d2b1d;
+  border-color: #22c55e;
+}
+.toast--error {
+  background: #3b0d14;
+  border-color: #ef4444;
+}
+.toast--error .toast-icon {
+  background: #ef4444;
+  color: #ffffff;
+}
+.toast--warning {
+  background: #3a2a07;
+  border-color: #f59e0b;
+}
+.toast--warning .toast-icon {
+  background: #f59e0b;
+  color: #1c1917;
+}
+.confirm-dialog {
+  width: min(400px, calc(100vw - 32px));
+  border: 0;
+  border-radius: 18px;
+  padding: 0;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.38);
+}
+.confirm-dialog::backdrop {
+  background: rgba(6, 24, 16, 0.58);
+  backdrop-filter: blur(4px);
+}
+.confirm-dialog-body {
+  padding: 26px 24px 22px;
+  text-align: center;
+}
+.confirm-icon {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 20px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+.confirm-dialog-body h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 800;
+}
+.confirm-dialog-body p {
+  margin: 0 0 20px;
+  font-size: 14px;
+  color: #475569;
+  line-height: 1.45;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.confirm-btn {
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.16s ease, opacity 0.16s ease;
+}
+.confirm-btn--cancel {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+.confirm-btn--cancel:hover { background: #e2e8f0; }
+.confirm-btn--confirm {
+  background: #dc2626;
+  color: #ffffff;
+}
+.confirm-btn--confirm:hover { background: #b91c1c; }
+.confirm-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+.login-inline-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.login-inline-error[hidden] {
+  display: none !important;
+}
+.login-inline-error::before {
+  content: "!";
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .toast {
+    width: calc(100vw - 32px);
+    min-width: 0;
+  }
+}
 
 /* ========================================================
    RESPONSIVE

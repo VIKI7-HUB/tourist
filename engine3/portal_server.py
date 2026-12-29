@@ -37,11 +37,21 @@ ADMIN_LOGIN_HTML = """<!doctype html>
     .pw-wrap { position: relative; display: flex; align-items: center; }
     .pw-wrap input { padding-right: 68px; }
     .pw-toggle { position: absolute; right: 9px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer; }
-    .err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 12px; }
+    .err { display: flex; align-items: center; gap: 8px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; margin: 12px 0 4px; line-height: 1.35; }
+    .err::before { content: '!'; width: 18px; height: 18px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 11px; font-weight: 800; display: inline-grid; place-items: center; flex-shrink: 0; }
     button.submit { width: 100%; margin-top: 22px; padding: 12px 16px; border: 0; border-radius: 999px; background: #14532d; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 0.15s; }
     button.submit:hover { background: #0f3f22; }
     .back { display: block; text-align: center; margin-top: 18px; font-size: 13px; color: #166534; text-decoration: none; font-weight: 600; }
     .back:hover { text-decoration: underline; }
+    .y-toast { position: fixed; top: 50%; left: 50%; z-index: 10000; display: inline-flex; align-items: center; gap: 12px; min-width: min(320px, calc(100vw - 32px)); max-width: min(440px, calc(100vw - 32px)); padding: 15px 20px; border-radius: 14px; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.4; box-shadow: 0 22px 55px rgba(15,23,42,0.4); border: 1.5px solid rgba(255,255,255,0.16); opacity: 0; transform: translate(-50%, -50%) scale(0.95); transition: opacity 0.26s ease, transform 0.26s ease; pointer-events: none; }
+    .y-toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+    .y-toast--success { background: #0d2b1d; border-color: #22c55e; }
+    .y-toast--error { background: #3b0d14; border-color: #ef4444; }
+    .y-toast--warning { background: #3a2a07; border-color: #f59e0b; }
+    .y-toast-ico { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 800; flex-shrink: 0; background: #22c55e; color: #052e16; }
+    .y-toast--error .y-toast-ico { background: #ef4444; color: #fff; }
+    .y-toast--warning .y-toast-ico { background: #f59e0b; color: #1c1917; }
+    @media (max-width: 600px) { .y-toast { width: calc(100vw - 32px); min-width: 0; } }
   </style>
 </head>
 <body>
@@ -53,23 +63,47 @@ ADMIN_LOGIN_HTML = """<!doctype html>
     </div>
     <h1>Admin Sign In</h1>
     <p class="sub">Restricted team administrator portal. Only accessible via <code>/admin</code>.</p>
-    {% if error %}<div class="err">{{ error }}</div>{% endif %}
     <form method="post" action="/admin">
-      <label for="username">SELECT ADMIN / TEAM MEMBER</label>
-      <select id="username" name="username" required>
-        <option value="Vivek">Vivek</option>
-        <option value="Gouri">Gouri</option>
-        <option value="Shrilakshmi">Shrilakshmi</option>
-      </select>
+      <label for="username">ADMIN USERNAME</label>
+      <input id="username" name="username" type="text" required autocomplete="username" placeholder="Enter admin username" value="{{ selected_user or '' }}" />
       <label for="password">Admin Password</label>
       <div class="pw-wrap">
         <input id="password" name="password" type="password" required placeholder="Enter admin password" autocomplete="current-password" />
         <button type="button" class="pw-toggle" onclick="const i=document.getElementById('password'); const s=i.type==='password'; i.type=s?'text':'password'; this.textContent=s?'Hide':'Show';">Show</button>
       </div>
+      {% if error %}<div class="err" role="alert">{{ error }}</div>{% endif %}
       <button type="submit" class="submit">Verify &amp; Continue →</button>
     </form>
     <a class="back" href="/">← Back to YATRA Home</a>
   </div>
+  <div id="yToast" class="y-toast" role="status" aria-live="polite"></div>
+  <script>
+    (function () {
+      let timer;
+      function showYToast(msg, type) {
+        if (!msg) return;
+        const el = document.getElementById('yToast');
+        const isErr = type === 'error';
+        el.className = 'y-toast ' + (isErr ? 'y-toast--error' : 'y-toast--success');
+        el.innerHTML = '<span class="y-toast-ico" aria-hidden="true">' + (isErr ? '!' : '✓') + '</span><span></span>';
+        el.lastChild.textContent = msg;
+        void el.offsetWidth;
+        el.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(() => el.classList.remove('show'), 3500);
+      }
+      const p = new URLSearchParams(window.location.search);
+      const t = p.get('toast');
+      if (t) {
+        showYToast(t, p.get('toast_type') || 'success');
+        p.delete('toast'); p.delete('toast_type');
+        const clean = window.location.pathname + (p.toString() ? '?' + p.toString() : '');
+        window.history.replaceState({}, '', clean);
+      }
+      const errMsg = {{ error|tojson }};
+      if (errMsg) showYToast(errMsg, 'error');
+    })();
+  </script>
 </body>
 </html>"""
 
@@ -233,6 +267,26 @@ ADMIN_DASHBOARD_HTML = """<!doctype html>
 
     .empty-row { text-align: center; color: var(--muted); padding: 24px 12px; font-size: 13px; }
     .sb-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 35; }
+    .y-toast { position: fixed; top: 50%; left: 50%; z-index: 10000; display: inline-flex; align-items: center; gap: 12px; min-width: min(320px, calc(100vw - 32px)); max-width: min(440px, calc(100vw - 32px)); padding: 15px 20px; border-radius: 14px; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.4; box-shadow: 0 22px 55px rgba(15,23,42,0.4); border: 1.5px solid rgba(255,255,255,0.16); opacity: 0; transform: translate(-50%, -50%) scale(0.95); transition: opacity 0.26s ease, transform 0.26s ease; pointer-events: none; }
+    .y-toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); pointer-events: auto; }
+    .y-toast--success { background: #0d2b1d; border-color: #22c55e; }
+    .y-toast--error { background: #3b0d14; border-color: #ef4444; }
+    .y-toast--warning { background: #3a2a07; border-color: #f59e0b; }
+    .y-toast-ico { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 800; flex-shrink: 0; background: #22c55e; color: #052e16; }
+    .y-toast--error .y-toast-ico { background: #ef4444; color: #fff; }
+    .y-toast--warning .y-toast-ico { background: #f59e0b; color: #1c1917; }
+    .confirm-overlay { position: fixed; inset: 0; z-index: 10050; background: rgba(6,24,16,0.58); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 16px; }
+    .confirm-overlay.open { display: flex; }
+    .confirm-card { width: min(400px, 100%); background: #fff; border-radius: 18px; padding: 26px 24px 22px; text-align: center; box-shadow: 0 28px 70px rgba(0,0,0,0.38); }
+    .confirm-ico { width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; background: #fef3c7; color: #92400e; font-size: 20px; font-weight: 800; display: grid; place-items: center; }
+    .confirm-card h3 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+    .confirm-card p { margin: 0 0 20px; font-size: 14px; color: #475569; line-height: 1.45; }
+    .confirm-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .c-btn { padding: 10px 20px; border-radius: 999px; font-size: 13.5px; font-weight: 700; cursor: pointer; font-family: inherit; border: 1px solid transparent; }
+    .c-btn-cancel { background: #f1f5f9; border-color: #cbd5e1; color: #0f172a; }
+    .c-btn-confirm { background: #dc2626; color: #fff; }
+    .c-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    @media (max-width: 600px) { .y-toast { width: calc(100vw - 32px); min-width: 0; } }
 
     @media (max-width: 920px) {
       .shell { grid-template-columns: 1fr; }
@@ -383,12 +437,11 @@ ADMIN_DASHBOARD_HTML = """<!doctype html>
                     </select>
                   </div>
                   <div><label>Entry Fee (₹)</label><input name="entry_fee" type="number" min="0" value="0" /></div>
-                  <div><label>Distance (km)</label><input name="distance_km" type="number" min="0" placeholder="Optional" /></div>
                   <div><label>Rating (1–5)</label><input name="rating" type="number" min="1" max="5" step="0.1" value="4.5" /></div>
                   <div><label>Review Count</label><input name="review_count" type="number" min="0" value="0" /></div>
                   <div><label>Popularity (0–100)</label><input name="popularity" type="number" min="0" max="100" value="80" /></div>
-                  <div><label>Latitude</label><input name="lat" type="number" step="0.0001" placeholder="e.g. 12.4567" /></div>
-                  <div><label>Longitude</label><input name="lng" type="number" step="0.0001" placeholder="e.g. 75.7166" /></div>
+                  <div><label>Latitude (-90 to 90) *</label><input name="lat" type="number" step="0.0001" min="-90" max="90" required placeholder="e.g. 12.4567" /></div>
+                  <div><label>Longitude (-180 to 180) *</label><input name="lng" type="number" step="0.0001" min="-180" max="180" required placeholder="e.g. 75.7166" /></div>
                   <div><label>Visit Duration (hrs)</label><input name="visit_duration_hours" type="number" min="0.5" step="0.5" value="2.0" /></div>
                 </div>
                 <div style="margin-top:12px;display:grid;gap:12px;">
@@ -692,7 +745,77 @@ ADMIN_DASHBOARD_HTML = """<!doctype html>
     }
     wInputs.forEach(i => i.addEventListener('input', updateWeightSum));
     if (wInputs.length) updateWeightSum();
+
+    // Floating auth toast notification (top-right, 3s, prevents duplicates)
+    (function () {
+      let timer;
+      function showYToast(msg, type) {
+        if (!msg) return;
+        const el = document.getElementById('yToast');
+        if (!el) return;
+        const isErr = type === 'error';
+        el.className = 'y-toast ' + (isErr ? 'y-toast--error' : 'y-toast--success');
+        el.innerHTML = '<span class="y-toast-ico" aria-hidden="true">' + (isErr ? '!' : '✓') + '</span><span></span>';
+        el.lastChild.textContent = msg;
+        void el.offsetWidth;
+        el.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(() => el.classList.remove('show'), 3500);
+      }
+      const p = new URLSearchParams(window.location.search);
+      const t = p.get('toast');
+      if (t) {
+        showYToast(t, p.get('toast_type') || 'success');
+        p.delete('toast'); p.delete('toast_type');
+        const clean = window.location.pathname + (p.toString() ? '?' + p.toString() : '');
+        window.history.replaceState({}, '', clean);
+      }
+    })();
   </script>
+  <div class="confirm-overlay" id="adminLogoutModal" role="dialog" aria-modal="true" aria-labelledby="adminLogoutTitle" aria-describedby="adminLogoutDesc">
+    <div class="confirm-card">
+      <div class="confirm-ico" aria-hidden="true">?</div>
+      <h3 id="adminLogoutTitle">Confirm Logout</h3>
+      <p id="adminLogoutDesc">Are you sure you want to log out of the YATRA Admin Dashboard?</p>
+      <div class="confirm-actions">
+        <button type="button" class="c-btn c-btn-cancel" id="adminLogoutCancel">Cancel</button>
+        <button type="button" class="c-btn c-btn-confirm" id="adminLogoutConfirm">Yes, Logout</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const modal = document.getElementById('adminLogoutModal');
+      const cancelBtn = document.getElementById('adminLogoutCancel');
+      const confirmBtn = document.getElementById('adminLogoutConfirm');
+      let pendingHref = '';
+      let navigating = false;
+      function closeModal() {
+        modal.classList.remove('open');
+        pendingHref = '';
+        navigating = false;
+        confirmBtn.disabled = false;
+      }
+      document.querySelectorAll('a[href="/admin/logout"]').forEach(link => {
+        link.addEventListener('click', e => {
+          e.preventDefault();
+          pendingHref = link.getAttribute('href');
+          modal.classList.add('open');
+        });
+      });
+      cancelBtn.addEventListener('click', closeModal);
+      confirmBtn.addEventListener('click', () => {
+        if (navigating || !pendingHref) return;
+        navigating = true;
+        confirmBtn.disabled = true;
+        window.location.href = pendingHref;
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && modal.classList.contains('open')) closeModal();
+      });
+    })();
+  </script>
+  <div id="yToast" class="y-toast" role="status" aria-live="polite"></div>
 </body>
 </html>"""
 
@@ -728,7 +851,7 @@ def admin_login():
             except Exception:
                 pass
             session.pop("admin_token", None)
-        return render_template_string(ADMIN_LOGIN_HTML, error=None)
+        return render_template_string(ADMIN_LOGIN_HTML, error=None, selected_user="")
 
     username = (request.form.get("username") or "").strip()
     password = (request.form.get("password") or "").strip()
@@ -742,10 +865,16 @@ def admin_login():
         if r.status_code == 200 and data.get("token"):
             session["admin_token"] = data["token"]
             session["admin_user"] = data.get("username") or username
-            return redirect("/admin/dashboard")
-        return render_template_string(ADMIN_LOGIN_HTML, error=data.get("message") or "Invalid admin credentials."), r.status_code
+            msg = quote_plus("Admin login successful! Welcome to the YATRA Admin Dashboard.")
+            return redirect(f"/admin/dashboard?toast={msg}&toast_type=success")
+        err_msg = (
+            "Invalid admin username or password. Please try again."
+            if r.status_code == 401
+            else (data.get("message") or "Invalid admin username or password. Please try again.")
+        )
+        return render_template_string(ADMIN_LOGIN_HTML, error=err_msg, selected_user=username), r.status_code
     except Exception:
-        return render_template_string(ADMIN_LOGIN_HTML, error="Could not reach Engine 2 backend on port 5000."), 503
+        return render_template_string(ADMIN_LOGIN_HTML, error="Could not reach Engine 2 backend on port 5000.", selected_user=username), 503
 
 
 @app.route("/admin/dashboard")
@@ -766,7 +895,7 @@ def admin_dashboard():
         security = requests.get(f"{BACKEND_URL}/api/admin/security", headers=headers, timeout=3.0).json()
         logs = requests.get(f"{BACKEND_URL}/api/audit-logs?limit=60", headers=headers, timeout=3.0).json().get("audit_logs", [])
     except Exception:
-        return render_template_string(ADMIN_LOGIN_HTML, error="Backend connection lost. Please sign in again."), 503
+        return render_template_string(ADMIN_LOGIN_HTML, error="Backend connection lost. Please sign in again.", selected_user=""), 503
 
     cat_counter = Counter(p.get("category_name") or "Other" for p in places)
     cat_counts = cat_counter.most_common()
@@ -797,21 +926,26 @@ def admin_dashboard():
 def admin_add_place():
     if not session.get("admin_token"):
         return redirect("/admin")
-    dist = request.form.get("distance_km")
-    lat = request.form.get("lat")
-    lng = request.form.get("lng")
+    lat_raw = (request.form.get("lat") or "").strip()
+    lng_raw = (request.form.get("lng") or "").strip()
+    lat_val = float(lat_raw) if lat_raw != "" else None
+    lng_val = float(lng_raw) if lng_raw != "" else None
+    if lat_val is not None and (lat_val < -90 or lat_val > 90):
+        return _dash_redirect("places", error="Latitude must be between -90 and 90.")
+    if lng_val is not None and (lng_val < -180 or lng_val > 180):
+        return _dash_redirect("places", error="Longitude must be between -180 and 180.")
     payload = {
         "place_name": request.form.get("place_name"),
         "city": request.form.get("city"),
         "state": request.form.get("state") or "Karnataka",
         "category_id": int(request.form.get("category_id") or 3),
         "entry_fee": float(request.form.get("entry_fee") or 0),
-        "distance_km": float(dist) if dist not in ("", None) else None,
+        "distance_km": None,
         "rating": float(request.form.get("rating") or 4.5),
         "review_count": int(request.form.get("review_count") or 0),
         "popularity": int(request.form.get("popularity") or 80),
-        "lat": float(lat) if lat not in ("", None) else None,
-        "lng": float(lng) if lng not in ("", None) else None,
+        "lat": lat_val,
+        "lng": lng_val,
         "tags": request.form.get("tags") or "",
         "best_season": request.form.get("best_season") or "October to March",
         "visit_duration_hours": float(request.form.get("visit_duration_hours") or 2.0),
@@ -923,14 +1057,22 @@ def admin_export(fmt: str):
 
 @app.route("/admin/logout")
 def admin_logout():
+    logout_error = None
     if session.get("admin_token"):
         try:
-            requests.post(f"{BACKEND_URL}/auth/logout", headers=_auth_headers(), timeout=2.0)
+            r = requests.post(f"{BACKEND_URL}/auth/logout", headers=_auth_headers(), timeout=2.0)
+            if r.status_code >= 400:
+                data = r.json() if r.content else {}
+                logout_error = data.get("error") or data.get("message") or "Admin logout failed."
         except Exception:
-            pass
+            logout_error = "Could not reach backend to complete logout."
+    if logout_error:
+        msg = quote_plus(logout_error)
+        return redirect(f"/admin/dashboard?toast={msg}&toast_type=error")
     session.pop("admin_token", None)
     session.pop("admin_user", None)
-    return redirect("/admin")
+    msg = quote_plus("Admin logged out successfully.")
+    return redirect(f"/admin?toast={msg}&toast_type=success")
 
 
 @app.route("/<path:filename>")

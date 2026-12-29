@@ -34,7 +34,7 @@ demoPlaces.push(...extraPlaces);
 
 const photoCache = new Map();
 const photoFallback = "https://commons.wikimedia.org/w/api.php";
-
+  
 const elements = {
   form: document.querySelector("#searchForm"),
   query: document.querySelector("#query"),
@@ -231,14 +231,37 @@ function resultsForUi(places, filters) {
   });
 }
 
+const STARTING_LOCATIONS = {
+  Hubballi: { name: "Hubballi", latitude: 15.3647, longitude: 75.1240 },
+  Bengaluru: { name: "Bengaluru", latitude: 12.9716, longitude: 77.5946 },
+  Mysuru: { name: "Mysuru", latitude: 12.2958, longitude: 76.6394 },
+  Mangaluru: { name: "Mangaluru", latitude: 12.9141, longitude: 74.8560 },
+  Belagavi: { name: "Belagavi", latitude: 15.8497, longitude: 74.4977 },
+  Shivamogga: { name: "Shivamogga", latitude: 13.9299, longitude: 75.5681 },
+  Dharwad: { name: "Dharwad", latitude: 15.4589, longitude: 75.0078 },
+  Udupi: { name: "Udupi", latitude: 13.3409, longitude: 74.7421 },
+  Gokarna: { name: "Gokarna", latitude: 14.5479, longitude: 74.3188 },
+  Hampi: { name: "Hampi", latitude: 15.3350, longitude: 76.4600 },
+  Madikeri: { name: "Madikeri", latitude: 12.4244, longitude: 75.7382 },
+  Kalaburagi: { name: "Kalaburagi", latitude: 17.3297, longitude: 76.8343 }
+};
+
+function getSelectedStartLocation() {
+  const sel = document.querySelector("#startLocationFilter");
+  const key = sel ? sel.value : "Hubballi";
+  return STARTING_LOCATIONS[key] || STARTING_LOCATIONS.Hubballi;
+}
+
 async function searchPlaces(filters) {
   const preferredCategoryId = categoryIdsByName.get(filters.preferredCategory);
+  const startLocation = getSelectedStartLocation();
   const response = await fetch(`${API_BASE}/api/rank`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({
       keyword: filters.query,
       category_id: preferredCategoryId || 0,
+      startLocation,
       max_budget: filters.maxBudget === "" ? -1 : Number(filters.maxBudget),
       max_distance: -1,
       min_rating: filters.minRating === "" ? 0 : Number(filters.minRating),
@@ -853,8 +876,11 @@ function cardMarkup(place, index, isPreview) {
   const rating = place.rating !== null && place.rating !== undefined && place.rating !== "" ? Number(place.rating) : NaN;
   const ratingMarkup = Number.isFinite(rating) && rating > 0 ? `<span>★</span> ${rating.toFixed(1)}` : "Not rated";
   const hasDistance = place.distance_km !== null && place.distance_km !== undefined && place.distance_km !== "";
+  const startLoc = getSelectedStartLocation();
   const distanceKm = hasDistance ? Number(place.distance_km) : NaN;
-  const distanceStr = Number.isFinite(distanceKm) && distanceKm >= 0 ? `${distanceKm} km from Hubballi` : "Distance unavailable";
+  const distanceStr = Number.isFinite(distanceKm) && distanceKm >= 0
+    ? `${Math.round(distanceKm)} km from ${startLoc.name}`
+    : "Distance unavailable";
   const hasPopularity = place.popularity !== null && place.popularity !== undefined && place.popularity !== "";
   const popularity = hasPopularity ? Number(place.popularity) : NaN;
   const popularityStr = Number.isFinite(popularity) ? `${popularity}% loved` : "Popularity not listed";
@@ -895,7 +921,7 @@ function cardMarkup(place, index, isPreview) {
       <p class="place-description">${escapeHtml(descText)}</p>
       
       <div class="place-quick-details">
-        <span class="quick-detail-item" title="Distance from Hubballi"><span class="quick-icon">🚗</span> ${escapeHtml(distanceStr)}</span>
+        <span class="quick-detail-item" title="Straight-line (Haversine) distance from ${escapeHtml(startLoc.name)}"><span class="quick-icon">🚗</span> ${escapeHtml(distanceStr)}</span>
         <span class="quick-detail-item" title="Popularity score"><span class="quick-icon">❤️</span> ${escapeHtml(popularityStr)}</span>
         <span class="quick-detail-item" title="Best season to visit"><span class="quick-icon">🗓️</span> Best: ${escapeHtml(bestTime)}</span>
       </div>
@@ -1303,8 +1329,11 @@ function showPlace(id, fallbackPlace = null) {
   const place = fallbackPlace || currentPlaces.find(item => String(item.place_id) === String(id)) || adminPlaces.find(item => String(item.place_id) === String(id)) || demoPlaces.find(item => String(item.place_id) === String(id));
   if (!place) return;
   const hasDistance = place.distance_km !== null && place.distance_km !== undefined && place.distance_km !== "";
+  const startLocModal = getSelectedStartLocation();
   const distanceKm = hasDistance ? Number(place.distance_km) : NaN;
-  const distanceLabel = Number.isFinite(distanceKm) && distanceKm >= 0 ? `${distanceKm} km from Hubballi` : "Distance unavailable";
+  const distanceLabel = Number.isFinite(distanceKm) && distanceKm >= 0
+    ? `${Math.round(distanceKm)} km from ${startLocModal.name} (straight-line)`
+    : "Distance unavailable";
   const bestTime = place.best_time_to_visit || "Season not specified";
   const guide = getPlaceGuide(place);
   const isFav = isPlaceFavorited(place.place_id);
@@ -1446,11 +1475,54 @@ function clearFilters() {
   runSearch();
 }
 
-function showToast(message) {
-  elements.toast.textContent = message;
+function showToast(message, type = "success", duration = 3500) {
+  if (!elements.toast || !message) return;
+  // Mount toast inside the top-most open <dialog> so it never hides behind modals/backdrops.
+  const openDialogs = document.querySelectorAll("dialog[open]");
+  const host = openDialogs.length ? openDialogs[openDialogs.length - 1] : document.body;
+  if (elements.toast.parentElement !== host) {
+    host.appendChild(elements.toast);
+  }
+  const normalizedType = type === "error" ? "error" : (type === "warning" ? "warning" : "success");
+  const icon = normalizedType === "error" ? "!" : (normalizedType === "warning" ? "⚠" : "✓");
+  elements.toast.className = `toast toast--${normalizedType}`;
+  elements.toast.innerHTML = `<span class="toast-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(message)}</span>`;
+  void elements.toast.offsetWidth;
   elements.toast.classList.add("show");
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => elements.toast.classList.remove("show"), 4200);
+  toastTimer = window.setTimeout(() => {
+    elements.toast.classList.remove("show");
+  }, duration);
+}
+
+function showConfirmDialog({ title, message, confirmLabel = "Yes, Logout", cancelLabel = "Cancel" }) {
+  const dlg = document.querySelector("#confirmDialog");
+  if (!dlg) return Promise.resolve(false);
+  document.querySelector("#confirmDialogTitle").textContent = title;
+  document.querySelector("#confirmDialogMessage").textContent = message;
+  const okBtn = document.querySelector("#confirmOkBtn");
+  const cancelBtn = document.querySelector("#confirmCancelBtn");
+  okBtn.textContent = confirmLabel;
+  cancelBtn.textContent = cancelLabel;
+  okBtn.disabled = false;
+
+  return new Promise(resolve => {
+    const cleanup = result => {
+      okBtn.removeEventListener("click", onOk);
+      cancelBtn.removeEventListener("click", onCancel);
+      dlg.removeEventListener("cancel", onEsc);
+      if (dlg.open) dlg.close();
+      resolve(result);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    // Pressing Escape closes the dialog without logging out. Clicking outside does nothing.
+    const onEsc = event => { event.preventDefault(); cleanup(false); };
+    okBtn.addEventListener("click", onOk);
+    cancelBtn.addEventListener("click", onCancel);
+    dlg.addEventListener("cancel", onEsc);
+    dlg.showModal();
+  });
 }
 
 function signOutAdmin(message = "") {
@@ -1992,6 +2064,11 @@ document.querySelectorAll("#quickCategoryPills .category-pill").forEach(button =
 elements.budget.addEventListener("change", runSearch);
 document.querySelector("#clearFilters").addEventListener("click", clearFilters);
 document.querySelector("#emptyClear").addEventListener("click", clearFilters);
+document.querySelector("#startLocationFilter")?.addEventListener("change", () => {
+  const loc = getSelectedStartLocation();
+  showToast(`Starting from ${loc.name} — updating straight-line distances.`, "success", 2500);
+  runSearch();
+});
 document.querySelectorAll(".map-node[data-search]").forEach(node => {
   node.addEventListener("click", () => {
     const term = node.dataset.search;
@@ -2657,6 +2734,8 @@ function switchUserAuthTab(mode) {
   if (loginForm) loginForm.hidden = !isLogin;
   if (regForm) regForm.hidden = isLogin;
   if (elements.userAuthMessage) elements.userAuthMessage.textContent = "";
+  const loginErr = document.querySelector("#userLoginError");
+  if (loginErr) { loginErr.textContent = ""; loginErr.hidden = true; }
 }
 
 function switchUserProfileTab(tab = "profile") {
@@ -2771,7 +2850,7 @@ async function completeUserAuth(payload, isRegister) {
   if (elements.userAuthView) elements.userAuthView.hidden = true;
   if (elements.userProfileView) elements.userProfileView.hidden = false;
   switchUserProfileTab("profile");
-  showToast(isRegister ? `Account created. Welcome, ${currentUser.name}!` : `Welcome back, ${currentUser.name}!`);
+  showToast(isRegister ? `Account created. Welcome, ${currentUser.name}!` : "Login successful! Welcome to YATRA.", "success");
 }
 
 document.querySelector("#userOpenBtn")?.addEventListener("click", () => openUserDialog("", "profile"));
@@ -2792,10 +2871,12 @@ document.querySelector("#userLoginForm")?.addEventListener("submit", async event
   event.preventDefault();
   const formEl = event.currentTarget;
   const submitBtn = document.querySelector("#userLoginSubmit");
+  const loginErr = document.querySelector("#userLoginError");
   if (submitBtn?.disabled) return;
+  if (loginErr) { loginErr.textContent = ""; loginErr.hidden = true; }
   const data = Object.fromEntries(new FormData(formEl).entries());
   if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = "Signing in…"; }
-  elements.userAuthMessage.textContent = "Signing in…";
+  if (elements.userAuthMessage) elements.userAuthMessage.textContent = "";
   try {
     const response = await fetch(`${API_BASE}/api/users/login`, {
       method: "POST",
@@ -2803,11 +2884,19 @@ document.querySelector("#userLoginForm")?.addEventListener("submit", async event
       body: JSON.stringify(data)
     });
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.message || "Invalid email or password.");
+    if (!response.ok) {
+      const errMsg = response.status === 401
+        ? "Invalid email or password. Please check your credentials and try again."
+        : (payload.message || "Login failed. Please try again.");
+      throw new Error(errMsg);
+    }
     formEl.reset();
     await completeUserAuth(payload, false);
   } catch (error) {
-    elements.userAuthMessage.textContent = error.message;
+    const msg = error.message || "Invalid email or password. Please check your credentials and try again.";
+    if (loginErr) { loginErr.textContent = msg; loginErr.hidden = false; }
+    if (formEl.elements.password) formEl.elements.password.value = "";
+    showToast(msg, "error");
   } finally {
     if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = 'Sign In <span aria-hidden="true">→</span>'; }
   }
@@ -2840,7 +2929,9 @@ document.querySelector("#userRegisterForm")?.addEventListener("submit", async ev
     formEl.reset();
     await completeUserAuth(payload, true);
   } catch (error) {
-    elements.userAuthMessage.textContent = error.message;
+    const msg = error.message || "Invalid email or password.";
+    elements.userAuthMessage.textContent = msg;
+    showToast(msg, "error");
   } finally {
     if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = 'Create Account <span aria-hidden="true">→</span>'; }
   }
@@ -2935,20 +3026,43 @@ document.querySelector("#userQuickSearchBtn")?.addEventListener("click", () => {
 
 document.querySelector("#userDialog")?.addEventListener("close", () => {
   window.clearTimeout(userProfileCloseTimer);
+  if (elements.toast && elements.toast.parentElement !== document.body) {
+    document.body.appendChild(elements.toast);
+  }
 });
 
+let userLoggingOut = false;
 document.querySelector("#userLogoutBtn")?.addEventListener("click", async () => {
+  if (userLoggingOut) return;
+  const confirmed = await showConfirmDialog({
+    title: "Confirm Logout",
+    message: "Are you sure you want to log out of YATRA?",
+    confirmLabel: "Yes, Logout",
+    cancelLabel: "Cancel"
+  });
+  if (!confirmed) return;
+
+  userLoggingOut = true;
+  const btn = document.querySelector("#userLogoutBtn");
+  if (btn) btn.disabled = true;
   try {
-    await fetch(`${API_BASE}/api/users/logout`, {
+    const res = await fetch(`${API_BASE}/api/users/logout`, {
       method: "POST",
       headers: { Authorization: `Bearer ${userToken}` }
     });
-  } catch {
-    /* ignore */
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.message || "Logout failed. Please try again.");
+    }
+    signOutUser();
+    if (elements.userDialog?.open) elements.userDialog.close();
+    showToast("You have been logged out successfully.", "success");
+  } catch (error) {
+    showToast(error.message || "Logout failed. Please try again.", "error");
+  } finally {
+    userLoggingOut = false;
+    if (btn) btn.disabled = false;
   }
-  signOutUser();
-  if (elements.userDialog?.open) elements.userDialog.close();
-  showToast("Signed out.");
 });
 
 restoreUserSession();

@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const db = require('./backend_db_connection');
-const { CustomMaxHeap, rankPlaces, validateWeights, comparePlaces, matchesKeyword, DEFAULT_WEIGHTS, RankingCache } = require('./engine2_core');
+const { CustomMaxHeap, rankPlaces, validateWeights, comparePlaces, matchesKeyword, DEFAULT_WEIGHTS, DEFAULT_ORIGIN, haversineKm, RankingCache } = require('./engine2_core');
 const rankingCache = new RankingCache();
 const { validateAdminPasswordStrength, checkBreachedPasswordHIBP, createAdminStore } = require('./admin_security');
 
@@ -124,6 +124,22 @@ function finiteNumber(value, name, fallback) {
   return number;
 }
 
+function parseOrigin(rawOrigin) {
+  if (!rawOrigin || typeof rawOrigin !== 'object') return { ...DEFAULT_ORIGIN };
+  const rawLat = rawOrigin.latitude ?? rawOrigin.lat;
+  const rawLng = rawOrigin.longitude ?? rawOrigin.lng;
+  if (rawLat === undefined && rawLng === undefined) return { ...DEFAULT_ORIGIN };
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+    throw new Error('RULE VIOLATION: Starting location latitude must be between -90 and 90.');
+  }
+  if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+    throw new Error('RULE VIOLATION: Starting location longitude must be between -180 and 180.');
+  }
+  return { name: String(rawOrigin.name || 'Custom Location').trim().slice(0, 80), lat, lng };
+}
+
 function parseRankOptions(body, defaultWeights = null) {
   const categoryId = finiteNumber(body.category_id ?? body.preferredCategory, 'category_id', 0);
   const maxBudget = finiteNumber(body.max_budget ?? body.budget, 'max_budget', -1);
@@ -137,9 +153,7 @@ function parseRankOptions(body, defaultWeights = null) {
   if (!Number.isInteger(topK) || topK < 1 || topK > 500) throw new Error('RULE VIOLATION: top_k must be an integer between 1 and 500.');
   if (!['score', 'rating', 'distance', 'fee', 'popularity'].includes(sortBy)) throw new Error('RULE VIOLATION: sort_by must be score, rating, distance, fee, or popularity.');
   const weights = validateWeights(body.weights || defaultWeights || {});
-  const origin = body.origin && Number.isFinite(Number(body.origin.lat)) && Number.isFinite(Number(body.origin.lng))
-    ? { lat: Number(body.origin.lat), lng: Number(body.origin.lng), name: String(body.origin.name || 'Custom') }
-    : null;
+  const origin = parseOrigin(body.startLocation || body.origin || null);
   const seasonMonth = body.season_month ?? body.seasonMonth ?? null;
   const personalise = Boolean(body.personalise);
   const applyMmr = body.apply_mmr !== undefined ? Boolean(body.apply_mmr) : true;
@@ -346,6 +360,8 @@ function makeServer(database = db, serverOptions = {}) {
             mmr_applied: ranked.mmrApplied,
             mmr_lambda: ranked.mmrLambda,
             personalisation_active: Boolean(options.userContext && options.userContext.optIn),
+            start_location: options.origin,
+            distance_type: 'straight-line (Haversine)',
             weights_applied: ranked.weights
           },
           results: ranked.results
@@ -878,6 +894,17 @@ function makeServer(database = db, serverOptions = {}) {
         const parsedTags = Array.isArray(body.tags)
           ? body.tags.map(t => String(t).trim().toLowerCase()).filter(Boolean)
           : String(body.tags || '').split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
+        const latVal = body.lat !== undefined && body.lat !== '' && body.lat !== null ? finiteNumber(body.lat, 'lat', null) : null;
+        const lngVal = body.lng !== undefined && body.lng !== '' && body.lng !== null ? finiteNumber(body.lng, 'lng', null) : null;
+        if (latVal !== null && (latVal < -90 || latVal > 90)) {
+          return sendJSON(res, 400, { error: 'RULE VIOLATION: latitude must be between -90 and 90.' });
+        }
+        if (lngVal !== null && (lngVal < -180 || lngVal > 180)) {
+          return sendJSON(res, 400, { error: 'RULE VIOLATION: longitude must be between -180 and 180.' });
+        }
+        const computedDist = distanceKm !== null
+          ? distanceKm
+          : (latVal !== null && lngVal !== null ? Number(haversineKm(DEFAULT_ORIGIN.lat, DEFAULT_ORIGIN.lng, latVal, lngVal).toFixed(2)) : null);
         const newPlace = {
           place_name: placeName,
           city,
@@ -885,12 +912,12 @@ function makeServer(database = db, serverOptions = {}) {
           category_id: matchedCatId,
           category_name: catNameLookup[matchedCatId] || rawCatName,
           entry_fee: entryFee,
-          distance_km: distanceKm,
+          distance_km: computedDist,
           rating,
           review_count: Math.max(0, finiteNumber(body.review_count, 'review_count', 0)),
           popularity,
-          lat: body.lat !== undefined && body.lat !== '' ? finiteNumber(body.lat, 'lat', null) : null,
-          lng: body.lng !== undefined && body.lng !== '' ? finiteNumber(body.lng, 'lng', null) : null,
+          lat: latVal,
+          lng: lngVal,
           tags: parsedTags,
           description: String(body.description || `${placeName} in ${city}`),
           best_time_to_visit: String(body.best_time_to_visit || body.best_season || 'October to March'),

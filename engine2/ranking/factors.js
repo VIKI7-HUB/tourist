@@ -106,21 +106,24 @@ function haversineKm(lat1, lng1, lat2, lng2) {
 }
 
 /**
- * Resolve effective distance in km from origin (default Hubballi).
+ * Resolve effective straight-line (Haversine) distance in km from origin (default Hubballi).
+ * Returns null if coordinates are missing/invalid when a custom origin is requested.
  */
 function resolveDistanceKm(place, origin = null) {
   const useCustom = origin && Number.isFinite(Number(origin.lat)) && Number.isFinite(Number(origin.lng));
   const pLat = finiteOr(place.lat ?? place.latitude, NaN);
   const pLng = finiteOr(place.lng ?? place.longitude, NaN);
-  if (useCustom && Number.isFinite(pLat) && Number.isFinite(pLng)) {
+  const validPlaceCoords = Number.isFinite(pLat) && Number.isFinite(pLng) && pLat >= -90 && pLat <= 90 && pLng >= -180 && pLng <= 180;
+  if (useCustom) {
+    if (!validPlaceCoords) return null;
     return haversineKm(Number(origin.lat), Number(origin.lng), pLat, pLng);
+  }
+  if (validPlaceCoords) {
+    return haversineKm(DEFAULT_ORIGIN.lat, DEFAULT_ORIGIN.lng, pLat, pLng);
   }
   const stored = finiteOr(place.distance_km, NaN);
   if (Number.isFinite(stored) && stored >= 0) return stored;
-  if (Number.isFinite(pLat) && Number.isFinite(pLng)) {
-    return haversineKm(DEFAULT_ORIGIN.lat, DEFAULT_ORIGIN.lng, pLat, pLng);
-  }
-  return MAX_REFERENCE_DISTANCE;
+  return null;
 }
 
 /**
@@ -128,7 +131,10 @@ function resolveDistanceKm(place, origin = null) {
  *    If legacyMode is true, uses 1 - d / 500 for worked-example comparison.
  */
 function computeDistanceDecay(distanceKm, tauKm = DEFAULT_DISTANCE_TAU_KM, legacyMode = false) {
-  const d = Math.max(0, finiteOr(distanceKm, MAX_REFERENCE_DISTANCE));
+  if (distanceKm === null || distanceKm === undefined || !Number.isFinite(Number(distanceKm))) {
+    return { raw: null, norm: 0 };
+  }
+  const d = Math.max(0, Number(distanceKm));
   if (legacyMode) {
     return { raw: d, norm: clamp01(1 - d / MAX_REFERENCE_DISTANCE) };
   }
@@ -352,10 +358,8 @@ function buildWhyRecommended(place, breakdown, preferredCategoryId = 0) {
   if (breakdown.norm_popularity >= 0.85) {
     reasons.push('popular destination');
   }
-  if (breakdown.raw_distance_km >= 0 && breakdown.raw_distance_km <= 80) {
-    reasons.push(`${Math.round(breakdown.raw_distance_km)} km away`);
-  } else if (Number.isFinite(breakdown.raw_distance_km)) {
-    reasons.push(`${Math.round(breakdown.raw_distance_km)} km away`);
+  if (breakdown.raw_distance_km !== null && breakdown.raw_distance_km !== undefined && Number.isFinite(breakdown.raw_distance_km)) {
+    reasons.push(`${Math.round(breakdown.raw_distance_km)} km away (straight-line)`);
   }
   if (breakdown.norm_personalisation >= 0.3) {
     reasons.push('similar to your favorites');

@@ -17,9 +17,9 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="styles.css?v=20261219_7" />
+  <link rel="stylesheet" href="styles.css?v=20261221_1" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="app.js?v=20261219_7" defer></script>
+  <script src="app.js?v=20261221_1" defer></script>
 </head>
 
 <body>
@@ -139,6 +139,23 @@
           <button type="button" class="category-pill" data-category="Wildlife">🐅 Wildlife</button>
         </div>
         <div class="filters-row">
+          <div class="filter-field">
+            <label for="startLocationFilter">Starting Location</label>
+            <select id="startLocationFilter" name="startLocation">
+              <option value="Hubballi" selected>Hubballi (Default)</option>
+              <option value="Bengaluru">Bengaluru</option>
+              <option value="Mysuru">Mysuru</option>
+              <option value="Mangaluru">Mangaluru</option>
+              <option value="Belagavi">Belagavi</option>
+              <option value="Shivamogga">Shivamogga</option>
+              <option value="Dharwad">Dharwad</option>
+              <option value="Udupi">Udupi</option>
+              <option value="Gokarna">Gokarna</option>
+              <option value="Hampi">Hampi</option>
+              <option value="Madikeri">Madikeri</option>
+              <option value="Kalaburagi">Kalaburagi</option>
+            </select>
+          </div>
           <div class="filter-field">
             <label for="cityFilter">Location</label>
             <select id="cityFilter" name="city">
@@ -290,6 +307,7 @@
             <input id="userLoginPassword" name="password" type="password" required autocomplete="current-password" placeholder="Enter password" />
             <button type="button" class="pw-toggle-btn" data-toggle-pw="#userLoginPassword" aria-label="Show password">Show</button>
           </div>
+          <div class="login-inline-error" id="userLoginError" role="alert" hidden></div>
           <button class="search-button user-pill-submit" id="userLoginSubmit" type="submit">Sign In <span aria-hidden="true">→</span></button>
         </form>
 
@@ -441,6 +459,20 @@
   </dialog>
 
   <button class="go-top-btn" id="goTopBtn" type="button" aria-label="Go to top of page" title="Go to top" aria-hidden="true">↑</button>
+
+  <!-- Reusable Centered Confirmation Modal -->
+  <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmDialogTitle" aria-describedby="confirmDialogMessage">
+    <div class="confirm-dialog-body">
+      <div class="confirm-icon" aria-hidden="true">?</div>
+      <h3 id="confirmDialogTitle">Confirm Logout</h3>
+      <p id="confirmDialogMessage">Are you sure you want to log out of YATRA?</p>
+      <div class="confirm-actions">
+        <button type="button" class="confirm-btn confirm-btn--cancel" id="confirmCancelBtn">Cancel</button>
+        <button type="button" class="confirm-btn confirm-btn--confirm" id="confirmOkBtn">Yes, Logout</button>
+      </div>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 

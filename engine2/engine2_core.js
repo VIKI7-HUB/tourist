@@ -126,7 +126,7 @@ function computeScore(place, preferredCategoryId, weightsInput, maxBudget = -1, 
     bayesian_rating: { raw: Number(ratingFactor.raw.toFixed(4)), norm: Number(ratingFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wRating.toFixed(4)), contribution: Number(cRat.toFixed(4)), review_count: reviewCount },
     popularity:      { raw: popularityRaw, norm: Number(popFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wPopularity.toFixed(4)), contribution: Number(cPop.toFixed(4)) },
     category:        { raw: catFactor.raw, norm: catFactor.norm, weight: Number(effectiveWeights.wPreference.toFixed(4)), contribution: Number(cCat.toFixed(4)) },
-    distance:        { raw: Number(distanceKm.toFixed(2)), norm: Number(distFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wDistance.toFixed(4)), contribution: Number(cDist.toFixed(4)) },
+    distance:        { raw: distanceKm === null ? null : Number(distanceKm.toFixed(2)), norm: Number(distFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wDistance.toFixed(4)), contribution: Number(cDist.toFixed(4)) },
     budget_fit:      { raw: feeRaw, norm: Number(costFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wCost.toFixed(4)), contribution: Number(cCost.toFixed(4)) },
     personalisation: { raw: Number(persFactor.raw.toFixed(4)), norm: Number(persFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wPersonalisation.toFixed(4)), contribution: Number(cPers.toFixed(4)) },
     season:          { raw: seasonFactor.raw, norm: Number(seasonFactor.norm.toFixed(4)), weight: Number(effectiveWeights.wSeason.toFixed(4)), contribution: Number(cSeason.toFixed(4)) },
@@ -159,7 +159,8 @@ function computeScore(place, preferredCategoryId, weightsInput, maxBudget = -1, 
     composite_score: Number(finalScore.toFixed(4)),
     raw_composite: Number(clampedComposite.toFixed(4)),
     bayesian_rating: Number(ratingFactor.raw.toFixed(4)),
-    distance_km: Number(distanceKm.toFixed(2)),
+    distance_km: distanceKm === null ? null : Number(distanceKm.toFixed(2)),
+    distance_type: 'straight-line (Haversine)',
     whyRecommended,
     breakdown,
     effective_weights: effectiveWeights
@@ -241,7 +242,7 @@ function rankPlaces(places, options = {}) {
     if (String(place.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') continue;
     if (maxBudget >= 0 && finiteOr(place.entry_fee, 0) > maxBudget) continue;
     const dist = resolveDistanceKm(place, origin);
-    if (maxDistance >= 0 && dist > maxDistance) continue;
+    if (maxDistance >= 0 && (dist === null || dist > maxDistance)) continue;
     if (finiteOr(place.rating, 0) < minRating) continue;
     if (!matchesKeyword(place, keyword)) continue;
     filtered.push(place);

@@ -100,7 +100,7 @@ def place_detail(place_id: int):
     fav_ids = set(user.get("favorites", [])) if isinstance(user, dict) else set()
     return render_template("pass.html", place=clean, qr_svg=qr_svg, engine_mode=mode, fav_ids=fav_ids, user=user)
 
-
+#pandding
 @portal_bp.route("/kiosk")
 def kiosk():
     q = str(request.args.get("q") or "").strip()
