@@ -1,82 +1,109 @@
 # YATRA — Tourist Place Search & Ranking System
 
-**Theme 2: Search and Ranking System** (KLE Technological University, Hubballi — BCA Mini-Project)
-
-YATRA is a 3-engine full-stack web application for discovering, filtering, ranking, and managing **34 Karnataka tourist destinations** across **6 categories** (Beach, Historical, Nature, Temple, Wildlife, Hill Station).
-
----
-
-## Architecture (SQL-Only)
-
-- **Engine 1 — Database (`tourist_db1`, MySQL 8+/9+):**
-  - Relational tables: `categories1`, `tourist_places` (with v2 metadata & verified image URLs), `ranking_config` (8-factor weights with `CHECK` constraints), `users`, `user_favorites`, `admin_security_store`, `ranking_events`, and `tourist_places_audit_log` (with triggers).
-- **Engine 2 — Backend & Ranking API (`engine2/server.js`, Node.js HTTP on port `5000`):**
-  - Pure SQL-only persistence (`mysql2`), no runtime JSON stores.
-  - **Ranking Engine v2** (`engine2/ranking/`): BM25 text relevance, Bayesian rating, log-scaled popularity, budget fit, Haversine + exponential distance decay, category preference boost, season match, opt-in personalisation, `CustomMaxHeap` top-K selection, and deterministic MMR diversity re-ranking.
-  - Team admin authentication (`scrypt`, strength validation, HIBP k-anonymity check, rate limiting) & user accounts/favorites.
-  - Score scale: **1–5** (`finalScore = 1 + composite * 4`).
-- **Engine 3 — Frontend & Admin Portal (`engine3/portal_server.py`, Flask on port `8000`):**
-  - Public user site (`/`) with search, autocomplete, strict filters, expandable **"Why this?"** ranking explanations, map view, favorites, and scroll-triggered go-to-top button.
-  - Dedicated Admin Login (`/admin`) and redesigned sidebar **Admin Dashboard** (`/admin/dashboard`) for managing destinations, images, travelers, live 8-factor ranking weights, audit logs, and security.
+**BCA Mini Project · Theme 2: Search and Ranking System · Team 02, Division E**  
+**KLE Technological University, Hubballi**
 
 ---
 
-## First-Time Setup
+## 1. Objective & Project Description
 
-### 1. Prerequisites
-- **Node.js** 18+
-- **Python** 3.10+ (`flask`, `requests`)
-- **MySQL** 8.0+ / 9.0+ running locally
+**YATRA** is a full-stack web application that helps travelers discover, filter, compare, and rank tourist destinations across **Karnataka**. It stores destination data, user accounts, favorites, itineraries, ranking weights, and audit logs in MySQL, scores results using an explainable **8-factor weighted ranking engine (v2)** on a **1–5 scale**, and provides both a public traveler interface and a secured Admin Control Center.
 
-### 2. Configure Environment Variables
-```powershell
-cd engine2
-Copy-Item .env.example .env
-```
-Edit `engine2/.env` with your local MySQL credentials and a strong `ADMIN_PASSWORD`. Never commit `.env`.
+## 2. Three-Engine Architecture
 
-### 3. Install Dependencies & Migrate Database
-```powershell
-cd engine2
-npm install
-node migrate_sql.js
-```
-`migrate_sql.js` creates `tourist_db1`, installs triggers and constraints, upgrades `tourist_places` and `ranking_config` to v2, and creates `users`, `user_favorites`, `ranking_events`, and `admin_security_store`.
-
----
-
-## Running the Project
-
-### Start Engine 2 (Backend — Port 5000)
-```powershell
-cd engine2
-npm start
-```
-Verify: `http://localhost:5000/api/health` → reports `ONLINE` and `database: CONNECTED`.
-
-### Start Engine 3 (Frontend & Admin Portal — Port 8000)
-In a second terminal:
-```powershell
-cd engine3
-python portal_server.py
-```
-- **User Home Page:** `http://localhost:8000/`
-- **Admin Login:** `http://localhost:8000/admin` → redirects to `/admin/dashboard`
-
----
-
-## Testing & Evaluation
-
-```powershell
-cd engine2
-npm run check   # Syntax checks
-npm test        # Unit, API, security, and Ranking v2 tests
-npm run eval    # Precision@K, NDCG@K, and CTR (Legacy vs v2)
+```text
+Browser (User / Admin)
+        │  HTTP / HTML / JS
+        ▼
+Engine 3 — Interface & Access (Python Flask Portal + HTML/CSS/JS + Leaflet Map, :8000)
+        │  REST / JSON (Fetch API)
+        ▼
+Engine 2 — Logic, Search, Ranking & Auth (Node.js built-in node:http API, :5000)
+        │  mysql2/promise (Parameterized SQL Pool)
+        ▼
+Engine 1 — Data & Integrity (MySQL 9.1.0, database: tourist_db1, :3306)
 ```
 
----
+## 3. Technologies Used
 
-## Documentation
-- [HOW_RANKING_WORKS.md](HOW_RANKING_WORKS.md) — Ranking v2 architecture, formulas, and worked Beach example for viva.
-- [CHANGELOG.md](CHANGELOG.md) — Summary of v2 ranking and architecture changes.
-- [ENGINE2_COMPLETE_DOCUMENTATION.md](ENGINE2_COMPLETE_DOCUMENTATION.md) — Detailed Engine 2 technical reference.
+- **Engine 1 (Database):** MySQL Server 9.1.0 (`wampmysqld64`), SQL views, CHECK constraints, foreign keys, and audit triggers (`INSERT`, `UPDATE`, `DELETE`).
+- **Engine 2 (Backend):** Node.js (`node:http`, `node:crypto` `scrypt`), `mysql2/promise`, `dotenv`, custom binary max-heap (`CustomMaxHeap`), BM25 text relevance, Haversine distance, MMR diversity re-ranking.
+- **Engine 3 (Frontend):** Python Flask (`portal_server.py`), HTML5, CSS3, Vanilla ES6 JavaScript, Leaflet.js interactive map.
+
+## 4. Main Features
+
+- **Multi-Word Search & Autocomplete:** Keyword matching across destination name, city, category, tags, and description.
+- **Dynamic Starting Location:** Haversine straight-line distance calculation from Hubballi (default), Bengaluru, Mysuru, or other origins.
+- **Explainable 8-Factor Ranking (1–5 Scale):** BM25 relevance, Bayesian rating, log popularity, category match, smooth distance decay, budget fit, opt-in personalisation, and season match, plus an expandable **`Why this?`** breakdown.
+- **User Accounts:** Registration, login, logout confirmation, persistent favorites, and saved search preferences (new accounts start empty).
+- **Interactive Karnataka Map:** Leaflet map with live destination markers and detail popups.
+- **Dedicated Admin Portal (`/admin` & `/admin/dashboard`):** Overview KPIs, destination CRUD (with latitude/longitude validation), Media & Images verification, user management, live 8-factor ranking weight calibrator (sum = `1.00`), audit logs, security status & password change, and CSV/JSON export.
+
+## 5. Database Name & Current Dataset
+
+- **Database:** `tourist_db1` (MySQL `localhost:3306`)
+- **Dataset:** `102` total rows (`100` `ACTIVE`, `2` `INACTIVE`), `6` categories, `4` curated itineraries, `17` itinerary stops, `10` tables, `4` views, `3` audit triggers.
+- **Official SQL source:** `shDB/official_engine1_database_queries.sql`
+
+## 6. Installation Prerequisites
+
+- Windows 10/11 with **WAMP Server** (`wampmysqld64` MySQL 8.0+ / 9.1.0)
+- **Node.js 18+**
+- **Python 3.10+** (project virtual environment at `.venv/`)
+
+## 7. Startup Instructions (All 3 Engines)
+
+1. **Engine 1 — MySQL (`3306`):** Start **WAMP Server** and confirm the tray icon is **green** (`wampmysqld64` running, database `tourist_db1`).
+2. **Engine 2 — Backend (`5000`):**
+   ```powershell
+   cd D:\TouristPlaceRanking\engine2
+   node server.js
+   ```
+   Confirm log: `SQL-only mode ACTIVE — connected to MySQL "tourist_db1".`
+3. **Engine 3 — Frontend (`8000`):**
+   ```powershell
+   cd D:\TouristPlaceRanking\engine3
+   D:\TouristPlaceRanking\.venv\Scripts\python.exe portal_server.py
+   ```
+
+## 8. Application & Backend URLs
+
+- **Public Website:** http://localhost:8000/
+- **Admin Login:** http://localhost:8000/admin
+- **Admin Dashboard:** http://localhost:8000/admin/dashboard
+- **Backend Health API:** http://localhost:5000/api/health
+- **Places API (`100` active):** http://localhost:5000/api/places
+- **Benchmark API:** http://localhost:5000/api/benchmark
+
+## 9. Testing Commands
+
+```powershell
+cd D:\TouristPlaceRanking\engine2
+npm run check   # Syntax check across Engine 2 modules
+npm test        # Unit, API & Ranking v2 tests (requires MySQL running for test_ranking_v2.js)
+```
+
+## 10. Folder Structure
+
+- `engine1/` — Base SQL scripts & database notes
+- `engine2/` — Node.js backend, ranking v2 modules, `package.json`, `package-lock.json`, tests
+- `engine3/` — Flask portal, HTML/CSS/JS frontend, report PDF/DOCX, demo screenshots (`shots/`)
+- `shDB/` — Teammate's official 100-place Engine 1 SQL script
+- `documentation/` — Gate 0–4 sheets, SRS, synopsis, architecture & demo guides
+- `tests/` — Python pytest suite
+- `database_queries.sql` — Root SQL reference script
+
+## 11. Team Information (Team 02, Division E)
+
+- **Shrilakshmi G S** (`01FE24BCA314`) — Engine 1 (Data & Integrity)
+- **Gouri Kori** (`01FE24BCA312`) — Engine 2 (Logic & Rule)
+- **Vivek B M** (`01FE24BCA266`) — Engine 3 (Interface & Access)
+- **Faculty Mentors:** Prof. Pavankumar Vadavi & Prof. Sayeeda Anjum
+
+## 12. Known Limitations
+
+- **3 `ACTIVE` places remain marked `MISSING_IMAGE`:** `#74 Balmuri & Edmuri Falls`, `#85 Horanadu Annapoorneshwari Temple`, and `#96 Someshwara Wildlife Sanctuary` (left unmarked rather than substituting unrelated photos).
+- **1 `ACTIVE` place has `NULL` coordinates:** `#46 Someshwar Beach & Rudra Shila`.
+- **Distances are straight-line (Haversine)**, not road-network driving distances.
+- **No dedicated UI route yet** for the `4` curated itineraries stored in `tourist_db1` (`vw_itinerary_details`).
+- Ranking is **formula-based with configurable weights** (not a trained ML model).
